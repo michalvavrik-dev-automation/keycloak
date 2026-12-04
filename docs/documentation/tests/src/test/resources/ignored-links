@@ -60,3 +60,5 @@ https://www.keycloak.org/guides#authorization-services
 https://www.keycloak.org/authorization-services/policies
 https://www.keycloak.org/authorization-services/services#obtaining-permissions
 https://www.keycloak.org/authorization-services/services#discovering-endpoints-and-metadata
+# Will fail until the post-quantum cryptography guide is published in 27
+https://www.keycloak.org/server/post-quantum-cryptography
