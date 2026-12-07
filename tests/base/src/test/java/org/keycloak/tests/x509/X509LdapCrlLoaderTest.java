@@ -92,7 +92,7 @@ public class X509LdapCrlLoaderTest extends AbstractX509AuthenticationTest {
 
         @Override
         public KeycloakServerConfigBuilder configure(KeycloakServerConfigBuilder config) {
-            return config.spiOption("authenticator", ValidateX509CertificateUsernameFactory.PROVIDER_ID, "crl-ldap-max-consumed-response-size", "100000000");
+            return config.spiOption("authenticator", ValidateX509CertificateUsernameFactory.PROVIDER_ID, "crl-ldap-max-consumed-response-size", "100");
         }
     }
 }
