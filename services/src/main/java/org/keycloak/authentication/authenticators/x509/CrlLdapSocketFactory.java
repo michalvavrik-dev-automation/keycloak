@@ -123,7 +123,11 @@ public class CrlLdapSocketFactory extends SocketFactory {
 
         private InputStream inputStream;
 
+        // The returned stream is an alias of this socket. The wrappers hold no resource besides the socket's own
+        // stream, which is closed together with the socket. The checker cannot follow this alias through the
+        // owning SafeInputStream constructor and the anonymous FilterInputStream subclass.
         @Override
+        @SuppressWarnings("required.method.not.called")
         public synchronized InputStream getInputStream() throws IOException {
             if (inputStream == null) {
                 inputStream = new FilterInputStream(new SafeInputStream(super.getInputStream(), maxBytes)) {
