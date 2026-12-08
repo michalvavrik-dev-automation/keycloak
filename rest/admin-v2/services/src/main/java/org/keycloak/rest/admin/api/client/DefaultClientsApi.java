@@ -86,8 +86,18 @@ public class DefaultClientsApi implements ClientsApi {
     
     @Override
     public Stream<BaseClientRepresentation> getClients(ListOptions listOptions) {
-        Integer offset = listOptions.getOffset();
-        Integer limit = listOptions.getLimit();
+        Integer offset;
+        try {
+            offset = listOptions.getOffset();
+        } catch (NumberFormatException e) {
+            throw ProblemException.invalid("offset", "offset must be an integer");
+        }
+        Integer limit;
+        try {
+            limit = listOptions.getLimit();
+        } catch (NumberFormatException e) {
+            throw ProblemException.invalid("limit", "limit must be an integer");
+        }
         if (offset != null && offset < 0) {
             throw ProblemException.invalid("offset", "offset must be greater than or equal to 0");
         }

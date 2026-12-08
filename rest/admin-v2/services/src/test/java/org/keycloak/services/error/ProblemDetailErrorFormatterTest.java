@@ -149,15 +149,6 @@ public class ProblemDetailErrorFormatterTest {
     }
 
     @Test
-    void nonNumericQueryParameterIsAValidationFailureNotA404() {
-        ProblemDetail problem = ProblemDetailErrorFormatter
-                .toProblem(new NotFoundException(new NumberFormatException("For input string: \"abc\"")));
-
-        assertEquals(ProblemType.VALIDATION_FAILED.getType(), problem.type());
-        assertEquals(400, problem.status());
-    }
-
-    @Test
     void modelExceptions() {
         ProblemDetail duplicate = ProblemDetailErrorFormatter.toProblem(new ModelDuplicateException("Duplicate resource error"));
         assertEquals(ProblemType.CONFLICT.getType(), duplicate.type());
@@ -238,6 +229,7 @@ public class ProblemDetailErrorFormatterTest {
         Set<String> allowed = response.getAllowedMethods();
         assertTrue(allowed.contains("GET"), "Allow header must contain GET");
         assertTrue(allowed.contains("POST"), "Allow header must contain POST");
+        assertEquals(1, response.getStringHeaders().get(HttpHeaders.ALLOW).size(), "the Allow header must not be repeated");
     }
 
     @Test

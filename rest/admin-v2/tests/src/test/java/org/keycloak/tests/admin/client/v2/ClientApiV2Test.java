@@ -820,7 +820,7 @@ public class ClientApiV2Test extends AbstractClientApiV2Test{
 
         try (var response = getClientsApi().createClient(rep);) {
             assertEquals(400, response.getStatus());
-            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account (field 'serviceAccount.roles') as it does not exist"));
+            assertThat(response.readEntity(String.class), containsString("Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist"));
         }
     }
 

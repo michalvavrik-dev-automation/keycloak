@@ -529,7 +529,7 @@ public class ClientResourceTypeProvider extends BaseResourceTypeProvider<ClientM
             RoleModel clientRole = model.getRole(roleName);
             RoleModel resolved = clientRole != null ? clientRole : realm.getRole(roleName);
             if (resolved == null) {
-                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account (field 'serviceAccount.roles') as it does not exist");
+                throw ProblemException.invalid("serviceAccountRoles", "Cannot assign role to the service account (field 'serviceAccountRoles') as it does not exist");
             }
             rolesToAdd.add(resolved);
         }

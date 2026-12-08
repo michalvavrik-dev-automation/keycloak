@@ -34,10 +34,12 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
     private static final Logger logger = Logger.getLogger(ProblemDetailErrorFormatter.class);
 
     static final String INTERNAL_ERROR_DETAIL = "Internal server error, consult the server log";
-    static final String MALFORMED_BODY_DETAIL = "Cannot parse the JSON";
+    static final String MALFORMED_BODY_DETAIL = "Cannot parse the request body";
     static final String CONFLICT_DETAIL = "A resource with the same identifying value already exists";
     static final String VALIDATION_DETAIL = "Provided data is invalid";
     static final String BEARER = "Bearer";
+    // the request path may be prefixed by the http-relative-path
+    private static final String ADMIN_API_V2_PATH = "/admin/api";
 
     @Override
     public Response toResponse(Throwable throwable) {
@@ -75,7 +77,6 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
             Set<String> allowedMethods = allowedMethods(session, throwable);
             if (!allowedMethods.isEmpty()) {
                 response.allow(allowedMethods);
-                response.header(HttpHeaders.ALLOW, String.join(", ", allowedMethods));
             }
         }
         return response.build();
@@ -92,29 +93,14 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
         if (session == null) {
             session = KeycloakSessionUtil.getKeycloakSession();
         }
-        if (session != null && session.getContext() != null && session.getContext().getUri() != null) {
-            try {
-                String path = session.getContext().getUri().getPath(false);
-                if (path != null) {
-                    Set<String> methods = AllowedMethods.forPath(path);
-                    if (!methods.isEmpty()) {
-                        return methods;
-                    }
-                }
-            } catch (Exception ignored) {
-            }
-            try {
-                String path = session.getContext().getUri().getPath();
-                if (path != null) {
-                    Set<String> methods = AllowedMethods.forPath(path);
-                    if (!methods.isEmpty()) {
-                        return methods;
-                    }
-                }
-            } catch (Exception ignored) {
-            }
+        if (session == null || session.getContext() == null || session.getContext().getUri() == null) {
+            return Set.of();
         }
-        return Set.of();
+        // UriInfo#getPath decodes the path, so a client id such as a%2Fb would look like two segments, and
+        // RESTEasy Reactive does not support getPath(false), so the encoded path is taken from the request URI
+        String path = session.getContext().getUri().getRequestUri().getRawPath();
+        int start = path == null ? -1 : path.indexOf(ADMIN_API_V2_PATH);
+        return start < 0 ? Set.of() : AllowedMethods.forPath(path.substring(start));
     }
 
     static ProblemDetail toProblem(Throwable throwable) {
@@ -202,10 +188,6 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
         if (status == Response.Status.BAD_REQUEST.getStatusCode()) {
             return of(ProblemType.VALIDATION_FAILED, VALIDATION_DETAIL);
         }
-        if (status == Response.Status.NOT_FOUND.getStatusCode() && isParameterConversionFailure(exception)) {
-            // the framework answers 404 when a query parameter cannot be converted, for example offset=abc
-            return of(ProblemType.VALIDATION_FAILED, "offset and limit must be integers");
-        }
         for (ProblemType type : List.of(ProblemType.UNAUTHENTICATED, ProblemType.FORBIDDEN, ProblemType.NOT_FOUND,
                 ProblemType.METHOD_NOT_ALLOWED, ProblemType.CONFLICT, ProblemType.NOT_ACCEPTABLE,
                 ProblemType.UNSUPPORTED_MEDIA_TYPE, ProblemType.INTERNAL_ERROR)) {
@@ -216,17 +198,6 @@ public class ProblemDetailErrorFormatter implements AdminApiV2ErrorFormatter {
         Response.Status known = Response.Status.fromStatusCode(status);
         String title = known != null ? known.getReasonPhrase() : "HTTP " + status;
         return new ProblemDetail(ProblemType.fallbackType(status), title, status, status >= 500 ? INTERNAL_ERROR_DETAIL : null, null);
-    }
-
-    private static boolean isParameterConversionFailure(WebApplicationException exception) {
-        Throwable cause = exception;
-        while (cause != null) {
-            if (cause instanceof NumberFormatException) {
-                return true;
-            }
-            cause = cause.getCause();
-        }
-        return false;
     }
 
     private static ProblemDetail of(ProblemType type, String detail) {

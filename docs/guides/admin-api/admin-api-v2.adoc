@@ -105,11 +105,11 @@ Error responses follow a structured JSON schema:
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:malformed-body`
-| Request body is empty, not valid JSON, or contains mismatched data types.
+| Request body is empty, is not valid JSON or YAML, or does not match the schema of the resource, for example a value of the wrong type. A mismatch in a merge patch is reported as `invalid-patch` instead.
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:invalid-patch`
-| JSON Merge Patch document is invalid, not an object, or contains invalid patch values.
+| Merge patch document is empty, not an object, or contains values that do not match the schema of the resource.
 
 | 400
 | `urn:keycloak:admin-api:v2:problem:policy-violation`
