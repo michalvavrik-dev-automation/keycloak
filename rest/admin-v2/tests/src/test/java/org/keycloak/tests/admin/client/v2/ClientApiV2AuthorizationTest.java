@@ -335,6 +335,40 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         assertThat(adminView.getServiceAccountRoles(), containsInAnyOrder(defaultRoles));
     }
 
+    @Test
+    public void scratchPost() throws Exception {
+        String userId = testRealm.admin().users().search("manage-clients", true).get(0).getId();
+        ClientResource adminPermissionClient = AdminApiUtil.findClientByClientId(testRealm.admin(), Constants.ADMIN_PERMISSIONS_CLIENT_ID);
+        UserPolicyRepresentation userPolicy = new UserPolicyRepresentation();
+        userPolicy.setName("scratch-policy");
+        userPolicy.setUsers(Set.of(userId));
+        String userPolicyId;
+        try (var response = adminPermissionClient.authorization().policies().user().create(userPolicy)) {
+            userPolicyId = response.readEntity(UserPolicyRepresentation.class).getId();
+        }
+        ScopePermissionRepresentation perm = new ScopePermissionRepresentation();
+        perm.setName("scratch-users");
+        perm.setResourceType(AdminPermissionsSchema.USERS_RESOURCE_TYPE);
+        perm.setScopes(Set.of(AdminPermissionsSchema.VIEW, AdminPermissionsSchema.MAP_ROLES));
+        perm.setPolicies(Set.of(userPolicyId));
+        try (var response = adminPermissionClient.authorization().permissions().scope().create(perm)) {
+            assertThat(response.getStatus(), is(201));
+        }
+        for (String[] roles : new String[][] { {}, {"cr1"}, {"cr1", "default-roles-" + getRealmName()} }) {
+            String clientId = "scratch-post-" + roles.length;
+            OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
+            rep.setLoginFlows(Set.of(OIDCClientRepresentation.Flow.SERVICE_ACCOUNT));
+            var auth = new OIDCClientRepresentation.Auth();
+            auth.setMethod("client-secret");
+            auth.setSecret("test-sa-secret");
+            rep.setAuth(auth);
+            rep.setServiceAccountRoles(Set.of(roles));
+            try (var response = getClientsApi(manageClientsAdminClient).createClient(rep)) {
+                System.out.println("SCRATCH POST serviceAccountRoles=" + Set.of(roles) + " -> " + response.getStatus());
+            }
+        }
+    }
+
     /**
      * GET /clients - client secret masking for view-only users.
      */
