@@ -354,6 +354,14 @@ public class ClientApiV2AuthorizationTest extends AbstractClientApiV2Test {
         try (var response = adminPermissionClient.authorization().permissions().scope().create(perm)) {
             assertThat(response.getStatus(), is(201));
         }
+        ScopePermissionRepresentation cperm = new ScopePermissionRepresentation();
+        cperm.setName("scratch-clients");
+        cperm.setResourceType(AdminPermissionsSchema.CLIENTS_RESOURCE_TYPE);
+        cperm.setScopes(Set.of(AdminPermissionsSchema.MAP_ROLES));
+        cperm.setPolicies(Set.of(userPolicyId));
+        try (var response = adminPermissionClient.authorization().permissions().scope().create(cperm)) {
+            assertThat(response.getStatus(), is(201));
+        }
         for (String[] roles : new String[][] { {}, {"cr1"}, {"cr1", "default-roles-" + getRealmName()} }) {
             String clientId = "scratch-post-" + roles.length;
             OIDCClientRepresentation rep = createClientRep(clientId, "cr1");
