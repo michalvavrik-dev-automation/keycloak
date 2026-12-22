@@ -60,8 +60,8 @@ public class DatabasePropertyMappersTest {
                 LISTED_DEPRECATED_PROPERTIES, listedDeprecated);
     }
 
-    // A property that a Quarkus upgrade adds becomes an option unless it is listed, so that every change of the properties
-    // or of their options must be accepted in the snapshot.
+    // A property that a Quarkus upgrade adds becomes an option unless DatabasePropertyMappers lists it. The snapshot turns
+    // every change of the properties or of their options into a decision.
     @Test
     public void theHibernateOrmOptionsMatchTheSnapshot() throws IOException {
         PropertyMappers.reset();
