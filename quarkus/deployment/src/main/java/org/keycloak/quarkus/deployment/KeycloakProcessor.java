@@ -230,6 +230,7 @@ class KeycloakProcessor {
     private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
+    private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
     private static final Map<String, Function<ScriptProviderMetadata, ProviderFactory>> DEPLOYEABLE_SCRIPT_PROVIDERS = new HashMap<>();
@@ -427,6 +428,8 @@ class KeycloakProcessor {
     @Consume(CheckMultipleDatasourcesBuildStep.class)
     @Produce(ValidatePersistenceUnitsBuildItem.class)
     void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig) {
+        warnAboutPersistenceXmlFiles();
+
         if (Database.Vendor.TIDB.isOfKind(Configuration.getConfigValue(DB).getValue())) {
             if (!Profile.isFeatureEnabled(Profile.Feature.DB_TIDB)){
                 throw new RuntimeException("The feature TiDB is not enabled");
@@ -442,6 +445,21 @@ class KeycloakProcessor {
 
         if (!notSetPersistenceUnitsDBKinds.isEmpty()) {
             throwConfigError("Detected additional named datasources without a DB kind set, please specify: %s".formatted(String.join(",", notSetPersistenceUnitsDBKinds)));
+        }
+    }
+
+    /**
+     * Keycloak no longer defines persistence units from {@code META-INF/persistence.xml} files, and Quarkus ignores the
+     * files, see {@code quarkus.hibernate-orm.persistence-xml.ignore}.
+     */
+    private static void warnAboutPersistenceXmlFiles() {
+        try {
+            for (URL persistenceXml : Collections.list(Thread.currentThread().getContextClassLoader().getResources(PERSISTENCE_XML))) {
+                logger.warnf("Keycloak ignores the file %s, because persistence units in persistence.xml files are no longer supported. "
+                        + "Define the persistence unit of the extension with the '%s' option.", persistenceXml, DatabaseOptions.DB_JPA_PACKAGES.getKey());
+            }
+        } catch (IOException e) {
+            logger.warn("Failed to scan for persistence.xml files", e);
         }
     }
 

@@ -1,11 +1,21 @@
 package org.keycloak.quarkus.runtime.configuration.mappers;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.keycloak.config.DatabaseOptions;
 import org.keycloak.quarkus.runtime.configuration.HibernateOrmProperties;
 import org.keycloak.quarkus.runtime.configuration.HibernateOrmProperties.HibernateOrmProperty;
 
@@ -13,6 +23,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class DatabasePropertyMappersTest {
 
@@ -22,6 +33,9 @@ public class DatabasePropertyMappersTest {
     private static final Set<String> LISTED_DEPRECATED_PROPERTIES = new TreeSet<>(Set.of("blocking", "multitenant-schema-datasource",
             "database.generation", "database.generation.create-schemas", "database.generation.halt-on-error",
             "database.globally-quoted-identifiers", "metadata-builder-contributor"));
+
+    private static final Path HIBERNATE_ORM_OPTIONS_SNAPSHOT = Path.of("src/test/resources/hibernate-orm-options.txt");
+    private static final Path HIBERNATE_ORM_OPTIONS_ACTUAL = Path.of("target/hibernate-orm-options.txt");
 
     // After a Quarkus rename, the old entry restricts nothing and the new name gets an option.
     @Test
@@ -44,5 +58,86 @@ public class DatabasePropertyMappersTest {
         assertEquals("The deprecated Hibernate ORM properties that DatabasePropertyMappers lists changed. List the property that replaces a newly "
                 + "deprecated one like the deprecated one. Then update LISTED_DEPRECATED_PROPERTIES and the lists in docs/guides/server/db.adoc.",
                 LISTED_DEPRECATED_PROPERTIES, listedDeprecated);
+    }
+
+    // A property that a Quarkus upgrade adds becomes an option unless it is listed, so that every change of the properties
+    // or of their options must be accepted in the snapshot.
+    @Test
+    public void theHibernateOrmOptionsMatchTheSnapshot() throws IOException {
+        PropertyMappers.reset();
+        List<PropertyMapper<?>> mappers = Stream.concat(PropertyMappers.getMappers().stream(), PropertyMappers.getWildcardMappers().stream()).toList();
+        List<String> actual = HibernateOrmProperties.getProperties().values().stream().map(property -> describe(property, mappers)).toList();
+        Files.createDirectories(HIBERNATE_ORM_OPTIONS_ACTUAL.getParent());
+        Files.writeString(HIBERNATE_ORM_OPTIONS_ACTUAL, String.join("\n", actual) + "\n");
+
+        // readAllLines also accepts the \r\n line endings of a Windows checkout
+        List<String> expected = Files.exists(HIBERNATE_ORM_OPTIONS_SNAPSHOT) ? Files.readAllLines(HIBERNATE_ORM_OPTIONS_SNAPSHOT, StandardCharsets.UTF_8) : List.of();
+        if (!expected.equals(actual)) {
+            fail(("The Quarkus Hibernate ORM properties, or the options that Keycloak exposes them as, differ from the snapshot %s:\n%s"
+                    + "Decide for each added property whether to expose it with the db-orm-* options shown, to expose it for the persistence units "
+                    + "of named datasources only (list it in HIBERNATE_ORM_PROPERTIES_OF_NAMED_UNITS_ONLY of DatabasePropertyMappers), or not to "
+                    + "expose it (list it in HIBERNATE_ORM_PROPERTIES_NOT_EXPOSED). The lists in docs/guides/server/db.adoc may need the same update.\n"
+                    + "When the differences are intended, replace the snapshot with the actual one: cp %s %s").formatted(
+                    HIBERNATE_ORM_OPTIONS_SNAPSHOT.toAbsolutePath(), diff(expected, actual),
+                    HIBERNATE_ORM_OPTIONS_ACTUAL.toAbsolutePath(), HIBERNATE_ORM_OPTIONS_SNAPSHOT.toAbsolutePath()));
+        }
+    }
+
+    /**
+     * The snapshot line of the property: its metadata, whether {@link DatabasePropertyMappers} lists it, and the options
+     * of the registered mappers of the property, for the default persistence unit and for named datasources.
+     */
+    private static String describe(HibernateOrmProperty property, List<PropertyMapper<?>> mappers) {
+        String namedUnitProperty = HibernateOrmProperties.PREFIX + ".\"<datasource>\"." + property.suffix();
+        Set<String> exposedAs = new TreeSet<>();
+        Set<String> setBy = new TreeSet<>();
+        for (PropertyMapper<?> mapper : mappers) {
+            if (property.name().equals(mapper.getTo()) || namedUnitProperty.equals(mapper.getTo())) {
+                String option = mapper.getOption().getKey();
+                (option.startsWith(DatabaseOptions.DB_ORM_PREFIX) ? exposedAs : setBy).add(option);
+            }
+        }
+        List<String> disposition = new ArrayList<>();
+        if (!DatabasePropertyMappers.matchesNone(property.suffix(), DatabasePropertyMappers.HIBERNATE_ORM_PROPERTIES_NOT_EXPOSED)) {
+            disposition.add("not exposed");
+        }
+        if (!DatabasePropertyMappers.matchesNone(property.suffix(), DatabasePropertyMappers.HIBERNATE_ORM_PROPERTIES_OF_NAMED_UNITS_ONLY)) {
+            disposition.add("named units only");
+        }
+        if (!exposedAs.isEmpty()) {
+            disposition.add("exposed as " + String.join(", ", exposedAs));
+        }
+        if (!setBy.isEmpty()) {
+            disposition.add("set by " + String.join(", ", setBy));
+        }
+        return "%s=%s,%s,%s%s -> %s".formatted(property.name(), property.buildTime() ? "build-time" : "run-time",
+                property.perUnit() ? "unit" : "global", property.type().getSimpleName().toLowerCase(Locale.ROOT),
+                property.deprecated() ? ",deprecated" : "", disposition.isEmpty() ? "no option" : String.join("; ", disposition));
+    }
+
+    private static String diff(List<String> expected, List<String> actual) {
+        Map<String, String> expectedByProperty = byProperty(expected);
+        Map<String, String> actualByProperty = byProperty(actual);
+        Set<String> properties = new TreeSet<>(expectedByProperty.keySet());
+        properties.addAll(actualByProperty.keySet());
+        StringBuilder diff = new StringBuilder();
+        for (String property : properties) {
+            String before = expectedByProperty.get(property);
+            String after = actualByProperty.get(property);
+            if (before == null) {
+                diff.append("added:   ").append(after).append('\n');
+            } else if (after == null) {
+                diff.append("removed: ").append(before).append('\n');
+            } else if (!before.equals(after)) {
+                diff.append("changed: ").append(before).append('\n').append("     to: ").append(after).append('\n');
+            }
+        }
+        return diff.toString();
+    }
+
+    private static Map<String, String> byProperty(List<String> lines) {
+        Map<String, String> result = new TreeMap<>();
+        lines.forEach(line -> result.put(line.split("=", 2)[0], line));
+        return result;
     }
 }

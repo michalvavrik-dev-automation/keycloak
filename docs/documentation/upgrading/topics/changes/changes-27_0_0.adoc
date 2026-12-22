@@ -190,6 +190,7 @@ With the `update` strategy an empty database is always initialized, regardless o
 // https://github.com/keycloak/keycloak/issues/41465
 
 {project_name} ignores the `META-INF/persistence.xml` file of an extension.
+It logs a warning for every such file at build time.
 Define the persistence unit of an additional datasource with the `db-jpa-packages-<datasource>` option instead, as described in the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
 Hibernate ORM settings of the persistence unit are options with the `db-orm-` prefix and the `-<datasource>` suffix.
 These options cannot be set on the command line.
@@ -198,14 +199,48 @@ The persistence unit has the name of its datasource.
 If your persistence unit had another name, rename the datasource in your configuration, or pass the name of the datasource to `session.getProvider(JpaConnectionProvider.class, ...)` in your extension.
 {project_name} supports one persistence unit per datasource.
 To keep two persistence units on one database, define a second datasource with the same connection settings.
-The `db-jpa-packages-<datasource>` option moves every entity in its packages and their sub-packages to the persistence unit of the datasource.
-The `<class>` element moved only the listed entities.
+The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
+The `db-jpa-packages-<datasource>` option lists packages instead.
+It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
 If your extension uses some of these entities through the main persistence unit of {project_name}, move them to a package that the option does not cover.
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
 
 To replace a setting of your `persistence.xml` file, find the corresponding property in the link:https://quarkus.io/guides/hibernate-orm/#configuration-reference[configuration reference of the Quarkus Hibernate ORM extension].
 The link:https://www.keycloak.org/server/db#hibernate-orm-options[Configuring Hibernate ORM] section of the database guide describes the {project_name} options for these properties.
+
+For example, an extension defined the persistence unit `user-store-pu` for the datasource `user-store` with the following `META-INF/persistence.xml` file.
+
+[source,xml]
+----
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+    <persistence-unit name="user-store-pu" transaction-type="JTA">
+        <class>org.your.extension.entity.UserEntity</class>
+        <class>org.your.extension.entity.GroupEntity</class>
+        <properties>
+            <property name="jakarta.persistence.jtaDataSource" value="user-store" />
+            <property name="hibernate.dialect" value="org.hibernate.dialect.PostgreSQLDialect" />
+            <property name="hibernate.default_schema" value="users" />
+            <property name="hibernate.hbm2ddl.auto" value="update" />
+            <property name="hibernate.jdbc.batch_size" value="20" />
+        </properties>
+    </persistence-unit>
+</persistence>
+----
+
+The following options in the `conf/keycloak.conf` file replace it.
+
+[source,properties]
+----
+db-jpa-packages-user-store=org.your.extension.entity
+db-schema-user-store=users
+db-orm-schema-management-strategy-user-store=update
+db-orm-jdbc-statement-batch-size-user-store=20
+----
+
+The existing `db-kind-user-store` option sets the same dialect, so the `hibernate.dialect` property needs no replacement.
+You can also set the options as environment variables, for example `KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_USER_STORE=update`.
+The persistence unit now has the name `user-store`, so the extension obtains it with `session.getProvider(JpaConnectionProvider.class, "user-store")`.
 
 The persistence unit applies the defaults of Quarkus where `persistence.xml` applied the defaults of Hibernate ORM.
 The following defaults differ.
