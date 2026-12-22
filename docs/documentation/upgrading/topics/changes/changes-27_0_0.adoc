@@ -246,7 +246,8 @@ db-orm-schema-management-strategy-user-store=update
 db-orm-jdbc-statement-batch-size-user-store=20
 ----
 
-The existing `db-kind-user-store` option sets the same dialect, so the `hibernate.dialect` property needs no replacement.
+The persistence unit uses the datasource of its name and JTA transactions, so the `jakarta.persistence.jtaDataSource` property and the `transaction-type` attribute need no replacement.
+The existing `db-kind-user-store` option sets the same dialect, so the `hibernate.dialect` property needs no replacement either.
 The `hibernate.hbm2ddl.auto` value `create` corresponds to the `db-orm-schema-management-strategy-<datasource>` value `drop-and-create`.
 The value `create` of the option does not drop existing tables.
 You can also set the options as environment variables, for example `KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_USER_STORE=update`.

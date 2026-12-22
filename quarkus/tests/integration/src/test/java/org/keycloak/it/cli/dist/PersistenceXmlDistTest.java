@@ -25,8 +25,9 @@ public class PersistenceXmlDistTest {
     // the path of the distribution is in between
     private static final String WARNING_START = "Keycloak ignores the file jar:file:";
     private static final String WARNING_END = "/providers/persistence-xml-provider.jar!/META-INF/persistence.xml, because persistence units in "
-            + "persistence.xml files are no longer supported. Define the persistence unit of the extension with the 'db-jpa-packages-<datasource>' option. "
-            + "Entities that no such option covers belong to the default persistence unit.";
+            + "persistence.xml files are no longer supported. Define the persistence unit of the extension with the 'db-jpa-packages-<datasource>' option, "
+            + "and replace the properties of the file with the 'db-orm-*-<datasource>' options. "
+            + "Entities outside the packages of the 'db-jpa-packages-<datasource>' option belong to the default persistence unit.";
 
     @Test
     void persistenceXmlIgnoredWithWarning(KeycloakRunner runner) {
