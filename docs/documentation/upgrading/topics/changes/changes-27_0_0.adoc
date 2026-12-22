@@ -192,6 +192,9 @@ With the `update` strategy an empty database is always initialized, regardless o
 {project_name} ignores the `META-INF/persistence.xml` file of an extension.
 It logs a warning for every such file at build time.
 Define the persistence unit of an additional datasource with the `db-jpa-packages-<datasource>` option instead, as described in the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
+Without this option, the entities of the extension belong to the main persistence unit of {project_name}.
+The server then fails to start if one of these entities has the name of a {project_name} entity, such as `UserEntity`.
+Otherwise `session.getProvider(JpaConnectionProvider.class, ...)` returns `null` for the name of the former persistence unit.
 Hibernate ORM settings of the persistence unit are options with the `db-orm-` prefix and the `-<datasource>` suffix.
 These options cannot be set on the command line.
 
@@ -202,9 +205,12 @@ To keep two persistence units on one database, define a second datasource with t
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
 The `db-jpa-packages-<datasource>` option lists packages instead.
 It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
+A converter, an embeddable, an id class or an entity listener outside these packages belongs to the main persistence unit of {project_name}, so list its package as well.
 If your extension uses some of these entities through the main persistence unit of {project_name}, move them to a package that the option does not cover.
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
+A `META-INF/orm.xml` file of an extension applies to the main persistence unit of {project_name} only.
+Give the mapping file of your persistence unit another name, and set it with the `db-orm-mapping-files-<datasource>` option.
 
 To replace a setting of your `persistence.xml` file, find the corresponding property in the link:https://quarkus.io/guides/hibernate-orm/#configuration-reference[configuration reference of the Quarkus Hibernate ORM extension].
 The link:https://www.keycloak.org/server/db#hibernate-orm-options[Configuring Hibernate ORM] section of the database guide describes the {project_name} options for these properties.
@@ -239,6 +245,8 @@ db-orm-jdbc-statement-batch-size-user-store=20
 ----
 
 The existing `db-kind-user-store` option sets the same dialect, so the `hibernate.dialect` property needs no replacement.
+The `hibernate.hbm2ddl.auto` value `create` corresponds to the `db-orm-schema-management-strategy-<datasource>` value `drop-and-create`.
+The value `create` of the option does not drop existing tables.
 You can also set the options as environment variables, for example `KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_USER_STORE=update`.
 The persistence unit now has the name `user-store`, so the extension obtains it with `session.getProvider(JpaConnectionProvider.class, "user-store")`.
 
@@ -1195,7 +1203,7 @@ The properties of the Quarkus Hibernate ORM extension are available as options w
 If you set such a property in the `conf/quarkus.properties` file, {project_name} now logs a warning that recommends the option.
 An option that is set takes precedence over the property.
 
-A persistence unit defined only with `quarkus.hibernate-orm."<name>".*` properties works as before, and {project_name} logs no warning for its properties.
+A persistence unit defined only with `quarkus.hibernate-orm."<name>".*` properties still works if it sets `quarkus.hibernate-orm."<name>".second-level-caching-enabled=false`, and {project_name} logs no warning for its properties.
 To use the options instead, give the persistence unit the name of its datasource, and replace its properties with the `db-jpa-packages-<datasource>` option and the `db-orm-*-<datasource>` options.
 {project_name} then sets the packages of its own persistence unit, so remove the `quarkus.hibernate-orm.packages` property.
 
@@ -1518,6 +1526,8 @@ The unused `org.hibernate.orm:hibernate-jcache`, `com.github.ben-manes.caffeine:
 This is a breaking change for custom extensions that rely on Hibernate's second-level or query cache.
 Enabling these caches through direct Quarkus configuration is not supported.
 The persistence unit of an additional datasource has both caches disabled as well.
+A persistence unit defined only with `quarkus.hibernate-orm."<name>".*` properties is the exception.
+The server fails to start unless it sets the `quarkus.hibernate-orm."<name>".second-level-caching-enabled` property to `false`.
 
 === In template strings, a `$` that does not start a placeholder is no longer corrupted
 // https://github.com/keycloak/keycloak/issues/55326

@@ -456,7 +456,8 @@ class KeycloakProcessor {
         try {
             for (URL persistenceXml : Collections.list(Thread.currentThread().getContextClassLoader().getResources(PERSISTENCE_XML))) {
                 logger.warnf("Keycloak ignores the file %s, because persistence units in persistence.xml files are no longer supported. "
-                        + "Define the persistence unit of the extension with the '%s' option.", persistenceXml, DatabaseOptions.DB_JPA_PACKAGES.getKey());
+                        + "Define the persistence unit of the extension with the '%s' option. "
+                        + "Entities that no such option covers belong to the default persistence unit.", persistenceXml, DatabaseOptions.DB_JPA_PACKAGES.getKey());
             }
         } catch (IOException e) {
             logger.warn("Failed to scan for persistence.xml files", e);

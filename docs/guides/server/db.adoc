@@ -795,6 +795,7 @@ The options cannot be set on the command line, and the <@links.server id="all-co
 Set them in the `conf/keycloak.conf` file or as environment variables, for example `KC_DB_ORM_QUERY_QUERY_PLAN_CACHE_MAX_SIZE=512`.
 
 With the `-<datasource>` suffix, such as `db-orm-query-query-plan-cache-max-size-user-store`, an option applies to the persistence unit of an additional datasource.
+The options `db-orm-database-orm-compatibility-version`, `db-orm-log-bind-parameters`, `db-orm-mapping-format-global`, `db-orm-metrics-enabled`, `db-orm-request-scoped-enabled` and `db-orm-statistics` apply to all persistence units and have no `-<datasource>` variant.
 
 [[multiple-datasources]]
 == Configure multiple datasources
