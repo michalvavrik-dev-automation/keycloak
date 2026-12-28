@@ -138,17 +138,16 @@ public class ConfigDefinedPersistenceUnitDistTest {
             assertEquals("1234", settings(UNIT).get("hibernate.log_slow_query"));
             runner.stop();
 
-            // combined with the Keycloak options of the datasource, which use the quoted form, the unquoted form is ignored
+            // Keycloak sets the properties of the unit with the quoted name, and Quarkus reads a unit in one form only
             Files.writeString(quarkusProperties, "quarkus.hibernate-orm.my-store.jdbc.statement-batch-size=42\n"
                     + "quarkus.hibernate-orm.my-store.log.sql=true\n", StandardCharsets.UTF_8);
-            assertBuilt(runner.run(BUILD));
-            result = runner.run(START);
-            result.assertStarted();
-            assertUnitDefined(result);
-            settings = settings(UNIT);
-            assertNull(settings.get("hibernate.jdbc.batch_size"), settings.toString());
-            assertNull(settings.get("hibernate.show_sql"), settings.toString());
-            runner.stop();
+            for (String[] command : List.of(BUILD, START)) {
+                result = runner.run(command);
+                result.assertError("The property 'quarkus.hibernate-orm.my-store.jdbc.statement-batch-size' does not quote the name of the persistence unit 'my-store'. "
+                        + "Use 'quarkus.hibernate-orm.\"my-store\".jdbc.statement-batch-size' instead.");
+                result.assertError("The property 'quarkus.hibernate-orm.my-store.log.sql' does not quote the name of the persistence unit 'my-store'. "
+                        + "Use 'quarkus.hibernate-orm.\"my-store\".log.sql' instead.");
+            }
         } finally {
             Files.deleteIfExists(quarkusProperties);
         }
@@ -278,6 +277,18 @@ public class ConfigDefinedPersistenceUnitDistTest {
         CLIResult result = runner.run("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-jpa-packages-my-store=com.acme.provider.configunit,org.keycloak.models.jpa");
         result.assertError("The package 'org.keycloak.models.jpa' of the persistence unit 'my-store' overlaps with the package 'org.keycloak.models.jpa.entities' of the default persistence unit, "
                 + "whose entities belong to the default persistence unit only. Set the 'kc.db-jpa-packages-my-store' option to the packages of the entities of your extension.");
+    }
+
+    @Test
+    void persistenceUnitWithoutEntityIsReported(KeycloakRunner runner) {
+        String warning = "The persistence unit 'my-store' has no entity";
+        runner.run(BUILD).assertNoMessageGiven("Server configuration updated and persisted", warning);
+
+        // a mistyped package
+        CLIResult result = runner.run("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-jpa-packages-my-store=com.acme.provider.configunits");
+        result.assertBuild();
+        result.assertMessage(warning + ", because no class in the packages 'com.acme.provider.configunits' has the @Entity annotation. "
+                + "Check the 'kc.db-jpa-packages-my-store' option. Entities outside these packages belong to the default persistence unit.");
     }
 
     @Test

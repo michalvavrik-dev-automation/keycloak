@@ -80,7 +80,10 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
     private static final String MULTITENANT = "multitenant";
     private static final String FLUSH_MODE = "flush.mode";
     private static final String MAPPING_FILES = "mapping-files";
-    private static final String NO_MAPPING_FILE = "no-file";
+    /**
+     * The mapping file name that makes Quarkus skip the {@code META-INF/orm.xml} file, see {@code JpaJandexScavenger}.
+     */
+    public static final String NO_MAPPING_FILE = "no-file";
     private static final List<String> MULTITENANT_STRATEGIES = List.of("none", "database", "schema", "discriminator");
     private static final String ORACLE_NET_CONNECT_TIMEOUT = "oracle.net.CONNECT_TIMEOUT";
     public static final String JDBC_LOGIN_TIMEOUT = "quarkus.datasource.jdbc.login-timeout";

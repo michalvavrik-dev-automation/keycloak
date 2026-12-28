@@ -230,8 +230,6 @@ class KeycloakProcessor {
     private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
-    // the mapping file name that makes Quarkus skip the META-INF/orm.xml file, see JpaJandexScavenger
-    private static final String NO_MAPPING_FILE = "no-file";
     private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
@@ -543,7 +541,7 @@ class KeycloakProcessor {
         List<String> warnings = new ArrayList<>();
         configuredUnits.forEach((unitName, unit) -> {
             Set<String> packages = getPackages(unit);
-            if (unit.mappingFiles().orElse(Set.of()).stream().anyMatch(file -> !NO_MAPPING_FILE.equals(file))
+            if (unit.mappingFiles().orElse(Set.of()).stream().anyMatch(file -> !DatabasePropertyMappers.NO_MAPPING_FILE.equals(file))
                     || entities.stream().anyMatch(entity -> packages.stream().anyMatch(pkg -> entity.startsWith(pkg + ".")))) {
                 return;
             }
