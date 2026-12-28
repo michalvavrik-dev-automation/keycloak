@@ -36,9 +36,8 @@ public class ConfigDefinedMultiTenancyDistTest {
     void databaseMultiTenancyRoutesToTheTenantDatasources(KeycloakRunner runner) {
         runner.setEnvVar(MULTITENANT_ENV_VAR, "database");
         CLIResult result = runner.run(BUILD);
-        result.assertBuild();
-        // Quarkus logs it when it builds the server, for model classes that no persistence unit manages
-        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
+        // Quarkus logs the warning when it builds the server, for model classes that no persistence unit manages
+        result.assertNoMessageGiven("Server configuration updated and persisted", "Could not find a suitable persistence unit for model classes/packages");
 
         // with the DATABASE strategy, the tenants are datasources of their own and the datasource of the unit is not used,
         // so the unit must start although that datasource is disabled

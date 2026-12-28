@@ -868,6 +868,9 @@ NOTE: {project_name} does not support persistence units defined in a `META-INF/p
 
 The build time option `db-orm-multitenant-<datasource>` makes the persistence unit multi-tenant with the strategy `database`, `schema` or `discriminator`, as described in the https://quarkus.io/guides/hibernate-orm#multitenancy[multi-tenancy section of the Quarkus Hibernate ORM guide].
 Your extension resolves the current tenant with a `TenantResolver` bean annotated with `@PersistenceUnitExtension("<datasource>")`.
+Quarkus resolves the tenant only while a CDI request context is active, as it is during an HTTP request.
+In a scheduled task or a thread of your extension, activate the request context before you use the persistence unit.
+Otherwise, Hibernate ORM fails with the error `SessionFactory configured for multi-tenancy, but no tenant identifier specified`.
 
 With the `database` strategy, the tenant identifiers are the names of additional datasources, which you configure like any other datasource, for example with `db-kind-tenant1` and `db-url-full-tenant1`.
 The datasource of the persistence unit only sets the dialect.

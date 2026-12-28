@@ -314,8 +314,7 @@ public class ConfigDefinedPersistenceUnitDistTest {
     }
 
     private static void assertBuilt(CLIResult result) {
-        result.assertBuild();
-        result.assertNoMessage(UNASSIGNED_MODEL_CLASSES_WARNING);
+        result.assertNoMessageGiven("Server configuration updated and persisted", UNASSIGNED_MODEL_CLASSES_WARNING);
     }
 
     private static void assertUnitDefined(CLIResult result) {
