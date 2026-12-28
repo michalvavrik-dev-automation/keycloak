@@ -200,6 +200,8 @@ These options cannot be set on the command line.
 
 The persistence unit has the name of its datasource.
 If your persistence unit had another name, rename the datasource in your configuration, or pass the name of the datasource to `session.getProvider(JpaConnectionProvider.class, ...)` in your extension.
+The name of the datasource must not be the ID of a {project_name} provider, such as `legacy` or `ldap`.
+Rename such a datasource, otherwise the build fails.
 {project_name} supports one persistence unit per datasource.
 To keep two persistence units on one database, define a second datasource with the same connection settings.
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
