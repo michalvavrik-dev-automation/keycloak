@@ -1227,7 +1227,8 @@ The properties of the Quarkus Hibernate ORM extension are available as options w
 If you set such a property in the `conf/quarkus.properties` file, {project_name} now logs a warning that recommends the option.
 An option that is set takes precedence over the property.
 
-{project_name} logs no such warning for a persistence unit defined only with `+quarkus.hibernate-orm."<name>".*+` properties, which it leaves to Quarkus.
+A persistence unit defined only with `+quarkus.hibernate-orm."<name>".*+` properties is unsupported.
+{project_name} leaves it to Quarkus and logs no such warning for its properties.
 To use the options instead, give the persistence unit the name of its datasource, and replace its properties with the `db-jpa-packages-<datasource>` option and the `+db-orm-*-<datasource>+` options.
 {project_name} then sets the packages of its default persistence unit, so remove the `quarkus.hibernate-orm.packages` property.
 
