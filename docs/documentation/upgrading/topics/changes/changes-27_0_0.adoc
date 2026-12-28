@@ -190,10 +190,11 @@ With the `update` strategy an empty database is always initialized, regardless o
 // https://github.com/keycloak/keycloak/issues/41465
 
 {project_name} ignores the `META-INF/persistence.xml` file of an extension.
-It logs a warning for every such file at build time.
+It logs a warning at build time for every such file, until you remove the file from the extension.
 Define the persistence unit of an additional datasource with the `db-jpa-packages-<datasource>` option instead, as described in the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
 Without this option, the entities of the extension belong to the default persistence unit of {project_name}.
 The server then fails to start if one of these entities has the name of a {project_name} entity, such as `UserEntity`.
+The error message says that two entity classes `share the entity name 'UserEntity'`.
 Otherwise `session.getProvider(JpaConnectionProvider.class, ...)` returns `null` for the name of the former persistence unit.
 Hibernate ORM settings of the persistence unit are options with the `db-orm-` prefix and the `-<datasource>` suffix.
 These options cannot be set on the command line.
@@ -203,12 +204,18 @@ If your persistence unit had another name, rename the datasource in your configu
 The name of the datasource must not be the ID of a {project_name} provider, such as `legacy` or `ldap`.
 Rename such a datasource, otherwise the build fails.
 {project_name} supports one persistence unit per datasource.
-To keep two persistence units on one database, define a second datasource with the same connection settings.
+If two persistence units used one datasource, merge them by listing the packages of both in the `db-jpa-packages-<datasource>` option.
+To keep them separate, define a second datasource with the same connection settings.
+The two persistence units then use separate connections, so one does not see the uncommitted changes of the other.
+A transaction that uses both is a distributed transaction, which PostgreSQL rejects unless its `max_prepared_transactions` setting allows prepared transactions.
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
 The `db-jpa-packages-<datasource>` option lists packages instead.
 It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
-A converter, an embeddable, an ID class or an entity listener outside these packages belongs to the default persistence unit of {project_name}, so list its package as well.
 If your extension uses some of these entities through the default persistence unit of {project_name}, move them to a package that the option does not cover.
+List the package of a converter with `autoApply = true` as well.
+Outside these packages, such a converter belongs to the default persistence unit of {project_name}.
+It then converts the attributes of its type in the entities of {project_name} and not in yours.
+An embeddable, an ID class, an entity listener and a converter without `autoApply = true` can stay outside these packages.
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
 A `META-INF/orm.xml` file of an extension applies to the default persistence unit of {project_name} only.
