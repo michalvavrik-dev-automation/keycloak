@@ -37,6 +37,8 @@ public class ConfigDefinedMultiTenancyDistTest {
         runner.setEnvVar(MULTITENANT_ENV_VAR, "database");
         CLIResult result = runner.run(BUILD);
         result.assertBuild();
+        // Quarkus logs it when it builds the server, for model classes that no persistence unit manages
+        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
 
         // with the DATABASE strategy, the tenants are datasources of their own and the datasource of the unit is not used,
         // so the unit must start although that datasource is disabled
@@ -45,7 +47,6 @@ public class ConfigDefinedMultiTenancyDistTest {
                 "--db-url-full-tenant-b=" + TENANT_URL.formatted("tenant-b"), "--db-username-tenant-b=sa", "--db-password-tenant-b=sa");
         result.assertStarted();
         result.assertNoStartupMessage("persistence unit is skipped");
-        result.assertNoStartupMessage("Could not find a suitable persistence unit for model classes/packages");
 
         when().post(BASE + "/tenant-a/a1").then().statusCode(204);
         when().post(BASE + "/tenant-a/a2").then().statusCode(204);

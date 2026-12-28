@@ -72,6 +72,8 @@ public class CustomJpaEntityProviderDistTest {
         result.assertMessage(MULTIPLE_DATASOURCES_MSG);
         result.assertMessage("You have set DB kind for 'client-store' datasource via a Quarkus property. This approach is deprecated and you should use the Keycloak 'db-kind-client-store' property.");
         result.assertBuild();
+        // Quarkus logs it when it builds the server, for model classes that no persistence unit manages
+        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
 
         result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
         result.assertNoError("Detected additional named datasources without a DB kind set");
@@ -81,7 +83,6 @@ public class CustomJpaEntityProviderDistTest {
         result.assertNoMessage("Datasource 'new-user-store' is not active, so the 'new-user-store' persistence unit is skipped");
         result.assertNoMessage("Datasource 'explicit-custom-store' is not active, so the 'explicit-custom-store' persistence unit is skipped");
         result.assertNoMessage("Persistence-unit [<default>] sets unsupported properties");
-        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
         result.assertStarted();
     }
 

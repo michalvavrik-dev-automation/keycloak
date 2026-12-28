@@ -583,13 +583,13 @@ class KeycloakProcessor {
     }
 
     /**
-     * Try to find if DB kind is specified for the descriptor name.
+     * Try to find if DB kind is specified for the datasource.
      * <p>
      * Check it in order:
      * <ol>
-     * <li> {@code db-kind-<descriptorName}
-     * <li> {@code quarkus.datasource."<descriptorName>".db-kind}
-     * <li> {@code quarkus.datasource.<descriptorName>.db-kind}
+     * <li> {@code db-kind-<datasourceName>}
+     * <li> {@code quarkus.datasource."<datasourceName>".db-kind}
+     * <li> {@code quarkus.datasource.<datasourceName>.db-kind}
      * </ol>
      */
     private boolean missingDbKind(String datasourceName) {
@@ -970,8 +970,8 @@ class KeycloakProcessor {
      */
     static Optional<String> checkPersistenceUnitName(String unitName, Set<String> providerIds, Map<String, ProviderFactory> preConfiguredProviders) {
         if (providerIds.contains(unitName) || preConfiguredProviders.containsKey(unitName)) {
-            return Optional.of(("The persistence unit '%s' cannot use this name, which is the name of a provider or of another persistence unit. "
-                    + "Rename the persistence unit, or the datasource that defines it.").formatted(unitName));
+            return Optional.of(("The persistence unit of the datasource '%1$s' has the name of the datasource, and '%1$s' is already the ID of a provider "
+                    + "or the name of another persistence unit. Rename the datasource.").formatted(unitName));
         }
         return Optional.empty();
     }

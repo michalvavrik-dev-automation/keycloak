@@ -784,7 +784,7 @@ The following properties have no `db-orm-` option.
 Set them with raw Quarkus properties as described in <@links.server id="configuration"/>, which is unsupported.
 For the persistence unit of an additional datasource, quote the name of the datasource, for example `quarkus.hibernate-orm."user-store".unsupported-properties."hibernate.order_inserts"=true`.
 
-{project_name} does not support the following properties for its main persistence unit.
+{project_name} does not support the following properties for its default persistence unit.
 
 * `quarkus.hibernate-orm.multitenant` and `quarkus.hibernate-orm.flush.mode`.
 * `quarkus.hibernate-orm.schema-management.*`.
@@ -854,8 +854,8 @@ For example, `db-orm-schema-management-strategy-<datasource>` lets Hibernate ORM
 The packages must not overlap with the packages of the entities of {project_name}.
 The name of the datasource must not be the ID of a {project_name} provider, such as `default` or `jpa`.
 
-JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the main persistence unit of {project_name}.
-A `META-INF/orm.xml` file in your extension maps entities of the main persistence unit only.
+JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the default persistence unit of {project_name}.
+A `META-INF/orm.xml` file in your extension maps entities of the default persistence unit only.
 To map entities of an additional persistence unit with XML, give the mapping file another name and set it with the `db-orm-mapping-files-<datasource>` option, for example `META-INF/user-store-orm.xml`.
 
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.

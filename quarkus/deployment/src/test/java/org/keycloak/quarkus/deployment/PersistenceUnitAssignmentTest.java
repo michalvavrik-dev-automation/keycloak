@@ -257,8 +257,8 @@ public class PersistenceUnitAssignmentTest {
         Map<String, ProviderFactory> preConfigured = Map.of("script-authenticator", mock(ProviderFactory.class), "user-store", mock(ProviderFactory.class));
         assertTrue(KeycloakProcessor.checkPersistenceUnitName("my-store", providerIds, preConfigured).isEmpty());
 
-        String expected = "The persistence unit '%s' cannot use this name, which is the name of a provider or of another persistence unit. "
-                + "Rename the persistence unit, or the datasource that defines it.";
+        String expected = "The persistence unit of the datasource '%1$s' has the name of the datasource, and '%1$s' is already the ID of a provider "
+                + "or the name of another persistence unit. Rename the datasource.";
         // the id of a provider of any SPI, a pre-configured provider and a persistence unit registered before
         assertEquals(expected.formatted("quarkus"), KeycloakProcessor.checkPersistenceUnitName("quarkus", providerIds, preConfigured).orElseThrow());
         assertEquals(expected.formatted("default"), KeycloakProcessor.checkPersistenceUnitName("default", providerIds, preConfigured).orElseThrow());
