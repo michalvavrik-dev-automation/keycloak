@@ -433,23 +433,30 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
      * itself, such as the packages and the datasource of a persistence unit and the persistence.xml processing. Keycloak
      * cannot work with others, such as the ones that disable Hibernate ORM or a persistence unit and the dev mode settings.
      * Keycloak does not support the second-level cache. Quarkus looks up the SQL load script in the archive of the server
-     * only, so a script of a provider cannot be set. A deprecated property is listed like the property that replaces it.
+     * only, so a script of a provider cannot be set. The ORM compatibility version has no variant for a single persistence
+     * unit, so it would change how the default persistence unit maps the entities of Keycloak. A deprecated property is
+     * listed like the property that replaces it.
      */
     static final Set<String> HIBERNATE_ORM_PROPERTIES_NOT_EXPOSED = Set.of("packages", "datasource", "persistence-xml.ignore",
             "enabled", "active", "jdbc.enabled", "reactive.enabled", "second-level-caching-enabled", "dev-ui.allow-hql", "validate-in-dev-mode",
-            "sql-load-script", "blocking", "multitenant-schema-datasource");
+            "sql-load-script", "blocking", "multitenant-schema-datasource", "database.orm-compatibility.version");
 
     /**
      * Hibernate ORM properties of a persistence unit, or groups of them, that have the {@code db-orm-*-<datasource>} option
      * for the persistence units that {@code db-jpa-packages-<datasource>} defines only, and no {@code db-orm-*} option for the
      * default persistence unit. The default persistence unit of Keycloak is not multi-tenant, requires the automatic flush
      * mode (see {@code AbstractJpaConnectionProviderFactory#isAutoFlushModeRequired}), and has a schema that Liquibase
-     * manages with the naming of Keycloak. A persistence unit of an extension is free in all of them. A deprecated property
-     * is listed like the property that replaces it. A metadata builder contributor can set the naming strategies.
+     * manages with the naming of Keycloak. The entities of Keycloak are mapped to the catalog and the column types of that
+     * schema, and Keycloak connects to its database when it starts. A persistence unit of an extension is free in all of
+     * them. A deprecated property is listed like the property that replaces it. A metadata builder contributor can set the
+     * naming strategies.
      */
     static final Set<String> HIBERNATE_ORM_PROPERTIES_OF_NAMED_UNITS_ONLY = Set.of(MULTITENANT, FLUSH_MODE, MAPPING_FILES,
             "schema-management", "physical-naming-strategy", "implicit-naming-strategy", "quote-identifiers.strategy",
-            "database.generation", "database.globally-quoted-identifiers", "metadata-builder-contributor");
+            "database.generation", "database.globally-quoted-identifiers", "metadata-builder-contributor",
+            "database.default-catalog", "database.start-offline", "jdbc.timezone", "discriminator.ignore-explicit-for-joined",
+            "mapping.boolean.preferred-jdbc-type", "mapping.duration.preferred-jdbc-type", "mapping.instant.preferred-jdbc-type",
+            "mapping.uuid.preferred-jdbc-type", "mapping.timezone.default-storage", "mapping.id.optimizer.default");
 
     /**
      * Keycloak defaults of the persistence units that {@code db-jpa-packages-<datasource>} defines, which differ from the
@@ -572,6 +579,7 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
     public void validateConfig(Picocli picocli) {
         validateUnknownHibernateOrmOptions();
         validateHibernateOrmOptionsOfDatasources();
+        validateQuarkusPropertiesOfPersistenceUnits();
         Configuration.getOptionalIntegerValue(DB_POOL_MAX_SIZE).ifPresent(poolMaxSize -> {
             if (poolMaxSize < JDBC_PING_MIN_POOL_MAX_SIZE && isJdbcPingStack()) {
                 throw new PropertyException(
@@ -629,6 +637,34 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                     options.size() == 1 ? "ies" : "y",
                     WildcardOptionsUtil.getWildcardNamedKey(DatabaseOptions.DB_JPA_PACKAGES.getKey(), entry.getKey()));
         }).collect(Collectors.joining("\n")));
+    }
+
+    /**
+     * SmallRye Config reads all properties of a persistence unit with the name of the unit either quoted or unquoted,
+     * whichever form the first property name it finds has. Keycloak sets the quoted properties of the persistence unit
+     * that {@code db-jpa-packages-<datasource>} defines. An unquoted Quarkus property of that unit would therefore be
+     * ignored silently, or would hide the properties that Keycloak sets.
+     */
+    private static void validateQuarkusPropertiesOfPersistenceUnits() {
+        Set<String> unquoted = new TreeSet<>();
+        for (String name : Configuration.getPropertyNames()) {
+            if (!name.startsWith(QUARKUS_HIBERNATE_ORM_PREFIX) || isNamedPersistenceUnitProperty(name)
+                    || HibernateOrmProperties.getProperties().containsKey(name)) {
+                continue;
+            }
+            int unitEnd = name.indexOf('.', QUARKUS_HIBERNATE_ORM_PREFIX.length());
+            if (unitEnd < 0) {
+                continue;
+            }
+            String unit = name.substring(QUARKUS_HIBERNATE_ORM_PREFIX.length(), unitEnd);
+            if (isPersistenceUnitConfigured(unit)) {
+                unquoted.add("The property '%s' does not quote the name of the persistence unit '%s'. Use '%s\"%s\"%s' instead."
+                        .formatted(name, unit, QUARKUS_HIBERNATE_ORM_PREFIX, unit, name.substring(unitEnd)));
+            }
+        }
+        if (!unquoted.isEmpty()) {
+            throw new PropertyException(String.join("\n", unquoted));
+        }
     }
 
     /**

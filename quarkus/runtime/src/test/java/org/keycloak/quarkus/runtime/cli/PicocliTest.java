@@ -410,6 +410,44 @@ public class PicocliTest extends AbstractConfigurationTest {
     }
 
     @Test
+    public void testRawHibernateOrmPropertyMustQuoteThePersistenceUnitOfADatasource() throws IOException {
+        Path conf = Paths.get("src/test/resources/");
+        Path tmp = Paths.get("target/home-tmp-hibernate-orm-unquoted");
+        FileUtils.copyDirectory(conf.toFile(), tmp.toFile());
+        // quarkus.hibernate-orm.log.sql is a property of the default persistence unit, not of the persistence unit 'log'
+        Files.writeString(tmp.resolve("conf/quarkus.properties"), """
+                quarkus.hibernate-orm.my-store.jdbc.statement-batch-size=42
+                quarkus.hibernate-orm.my-store.log.sql=true
+                quarkus.hibernate-orm.log.log.sql=true
+                quarkus.hibernate-orm.log.sql=true
+                """);
+        String expected = """
+                The property 'quarkus.hibernate-orm.log.log.sql' does not quote the name of the persistence unit 'log'. Use 'quarkus.hibernate-orm."log".log.sql' instead.
+                The property 'quarkus.hibernate-orm.my-store.jdbc.statement-batch-size' does not quote the name of the persistence unit 'my-store'. Use 'quarkus.hibernate-orm."my-store".jdbc.statement-batch-size' instead.
+                The property 'quarkus.hibernate-orm.my-store.log.sql' does not quote the name of the persistence unit 'my-store'. Use 'quarkus.hibernate-orm."my-store".log.sql' instead.""";
+        try {
+            Environment.setHomeDir(tmp);
+            NonRunningPicocli nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-kind-log=dev-mem",
+                    "--db-jpa-packages-my-store=org.example", "--db-jpa-packages-log=org.example.log");
+            assertError(nonRunningPicocli, expected);
+
+            onAfter();
+            Environment.setHomeDir(tmp);
+            nonRunningPicocli = pseudoLaunch("start-dev", "--db-kind-my-store=dev-mem", "--db-kind-log=dev-mem",
+                    "--db-jpa-packages-my-store=org.example", "--db-jpa-packages-log=org.example.log");
+            assertError(nonRunningPicocli, expected);
+
+            // a persistence unit defined with Quarkus properties alone is left to Quarkus
+            onAfter();
+            Environment.setHomeDir(tmp);
+            nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-kind-log=dev-mem");
+            assertNoError(nonRunningPicocli);
+        } finally {
+            Environment.setHomeDir(conf);
+        }
+    }
+
+    @Test
     public void testTrustStorePasswordRequiredForPkcs12() {
         putEnvVar("KC_HTTPS_TRUST_STORE_FILE", "truststore.p12");
         NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev");

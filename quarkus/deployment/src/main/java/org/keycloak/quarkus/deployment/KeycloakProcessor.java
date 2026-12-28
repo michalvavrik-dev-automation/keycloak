@@ -230,6 +230,8 @@ class KeycloakProcessor {
     private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
+    // the mapping file name that makes Quarkus skip the META-INF/orm.xml file, see JpaJandexScavenger
+    private static final String NO_MAPPING_FILE = "no-file";
     private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
@@ -427,7 +429,7 @@ class KeycloakProcessor {
     @Consume(CheckJdbcBuildStep.class)
     @Consume(CheckMultipleDatasourcesBuildStep.class)
     @Produce(ValidatePersistenceUnitsBuildItem.class)
-    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig) {
+    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig, CombinedIndexBuildItem indexBuildItem) {
         warnAboutPersistenceXmlFiles();
 
         if (Database.Vendor.TIDB.isOfKind(Configuration.getConfigValue(DB).getValue())) {
@@ -446,6 +448,9 @@ class KeycloakProcessor {
         if (!notSetPersistenceUnitsDBKinds.isEmpty()) {
             throwConfigError("Detected additional named datasources without a DB kind set, please specify: %s".formatted(String.join(",", notSetPersistenceUnitsDBKinds)));
         }
+
+        checkPersistenceUnitsHaveEntities(indexBuildItem.getIndex(),
+                getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured)).forEach(logger::warn);
     }
 
     /**
@@ -521,6 +526,33 @@ class KeycloakProcessor {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * A persistence unit that {@code db-jpa-packages-<datasource>} defines has no entity when its packages contain none,
+     * for example because a package is mistyped. The entities of the extension then belong to the default persistence
+     * unit. A persistence unit with a mapping file is not checked, because the file can map classes without annotations.
+     *
+     * @param configuredUnits see {@link #getConfiguredPersistenceUnits}
+     * @return a warning for every persistence unit without entity
+     */
+    static List<String> checkPersistenceUnitsHaveEntities(IndexView index, Map<String, HibernateOrmConfigPersistenceUnit> configuredUnits) {
+        List<String> entities = index.getAnnotations(JPA_ENTITY).stream()
+                .filter(instance -> instance.target().kind() == AnnotationTarget.Kind.CLASS)
+                .map(instance -> instance.target().asClass().name().toString()).toList();
+        List<String> warnings = new ArrayList<>();
+        configuredUnits.forEach((unitName, unit) -> {
+            Set<String> packages = getPackages(unit);
+            if (unit.mappingFiles().orElse(Set.of()).stream().anyMatch(file -> !NO_MAPPING_FILE.equals(file))
+                    || entities.stream().anyMatch(entity -> packages.stream().anyMatch(pkg -> entity.startsWith(pkg + ".")))) {
+                return;
+            }
+            warnings.add(("The persistence unit '%s' has no entity, because no class in the packages '%s' has the @Entity annotation. "
+                    + "Check the '%s' option. Entities outside these packages belong to the default persistence unit.")
+                    .formatted(unitName, String.join(",", packages),
+                            PropertyMappers.getWildcardPropertyMapper(DatabaseOptions.DB_JPA_PACKAGES).orElseThrow().getFrom(unitName)));
+        });
+        return warnings;
     }
 
     /**

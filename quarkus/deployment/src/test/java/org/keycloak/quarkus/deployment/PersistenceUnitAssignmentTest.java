@@ -37,8 +37,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Tests {@link KeycloakProcessor.JpaModelAssignment}, {@link KeycloakProcessor#validateConfiguredPersistenceUnits} and
- * {@link KeycloakProcessor#checkDefaultUnitMappingFile}.
+ * Tests {@link KeycloakProcessor.JpaModelAssignment}, {@link KeycloakProcessor#validateConfiguredPersistenceUnits},
+ * {@link KeycloakProcessor#checkPersistenceUnitsHaveEntities} and {@link KeycloakProcessor#checkDefaultUnitMappingFile}.
  */
 public class PersistenceUnitAssignmentTest {
 
@@ -230,6 +230,28 @@ public class PersistenceUnitAssignmentTest {
                 + "Give the mapping file of the persistence unit another name, and set it with the 'kc.db-orm-mapping-files-my-store' option.",
                 validate(config).orElseThrow());
         assertNotNull(PropertyMappers.getMapper("kc.db-orm-mapping-files-my-store"));
+    }
+
+    @Test
+    public void configuredPersistenceUnitWithoutEntityIsReported() {
+        // a package whose name is a prefix of the test package name, but which is not a parent package, contains no entity
+        String truncated = PACKAGE.substring(0, PACKAGE.length() - 4);
+        HibernateOrmConfig config = config(Map.of("my-store", Optional.of("my-store"), "other-store", Optional.of("other-store")),
+                Map.of("my-store", Set.of(PACKAGE), "other-store", Set.of("org.example.typo", truncated)), KEYCLOAK_PACKAGES);
+        Map<String, HibernateOrmConfigPersistenceUnit> units = KeycloakProcessor.getConfiguredPersistenceUnits(config, name -> true);
+
+        List<String> expected = List.of(("The persistence unit 'other-store' has no entity, because no class in the packages 'org.example.typo,%s' "
+                + "has the @Entity annotation. Check the 'kc.db-jpa-packages-other-store' option. "
+                + "Entities outside these packages belong to the default persistence unit.").formatted(truncated));
+        assertEquals(expected, KeycloakProcessor.checkPersistenceUnitsHaveEntities(plainIndex, units));
+
+        // Keycloak sets no-file for a persistence unit without mapping file
+        when(units.get("other-store").mappingFiles()).thenReturn(Optional.of(Set.of("no-file")));
+        assertEquals(expected, KeycloakProcessor.checkPersistenceUnitsHaveEntities(plainIndex, units));
+
+        // a mapping file can map classes without annotations
+        when(units.get("other-store").mappingFiles()).thenReturn(Optional.of(Set.of("META-INF/other-store-orm.xml", "no-file")));
+        assertTrue(KeycloakProcessor.checkPersistenceUnitsHaveEntities(plainIndex, units).isEmpty());
     }
 
     @Test
