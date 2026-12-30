@@ -283,8 +283,8 @@ Set `db-orm-fetch-batch-size-<datasource>` to `-1` to disable batch fetching.
 * `hibernate.query.in_clause_parameter_padding` is enabled.
 Set `db-orm-query-in-clause-parameter-padding-<datasource>` to `false` to disable it.
 * Hibernate ORM does not compare the increment of a database sequence with the allocation size of its entity.
-* Hibernate ORM does not run the `import.sql` file of the extension when it creates the tables.
-To run it, set the Hibernate ORM property `hibernate.hbm2ddl.import_files` to `/import.sql`.
+* {project_name} does not support an `import.sql` file in an extension.
+Hibernate ORM no longer runs such a file when it creates the tables.
 * The second-level cache is disabled, as described in the section "Hibernate second-level cache disabled".
 
 The `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>` options now apply to the persistence unit of the datasource at start, like other run time options.
