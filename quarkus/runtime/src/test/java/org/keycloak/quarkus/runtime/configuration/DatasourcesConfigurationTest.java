@@ -1263,7 +1263,7 @@ public class DatasourcesConfigurationTest extends AbstractConfigurationTest {
         putEnvVar("KC_DB_ORM_LOG_SQL", "true");
         putEnvVar("KC_DB_ORM_LOG_SQL_MY_STORE", "true");
         putEnvVar("KC_DB_ORM_LOG_SQL_OTHER_STORE", "true");
-        putEnvVar("KC_DB_ORM_DATABASE_DEFAULT_CATALOG", "main");
+        putEnvVar("KC_DB_ORM_DATABASE_DEFAULT_CATALOG_MY_STORE", "main");
         ConfigArgsConfigSource.setCliArgs("--db=postgres", "--db-kind-my-store=mariadb", "--db-jpa-packages-my-store=org.example.entities",
                 "--db-kind-other-store=mariadb");
         initConfig();
@@ -1281,11 +1281,11 @@ public class DatasourcesConfigurationTest extends AbstractConfigurationTest {
         assertConfig(Map.of(
                 "db-orm-log-sql", "true",
                 "db-orm-log-sql-my-store", "true",
-                "db-orm-database-default-catalog", "main"));
+                "db-orm-database-default-catalog-my-store", "main"));
         assertExternalConfig(Map.of(
                 "quarkus.hibernate-orm.log.sql", "true",
                 "quarkus.hibernate-orm.\"my-store\".log.sql", "true",
-                "quarkus.hibernate-orm.database.default-catalog", "main"));
+                "quarkus.hibernate-orm.\"my-store\".database.default-catalog", "main"));
         // db-jpa-packages-other-store does not define a persistence unit for other-store
         assertExternalConfigNull("quarkus.hibernate-orm.\"other-store\".log.sql");
     }
@@ -1352,14 +1352,19 @@ public class DatasourcesConfigurationTest extends AbstractConfigurationTest {
                 "db-orm-dialect", "db-orm-database-default-schema", "db-orm-log-queries-slower-than-ms",
                 "db-orm-enabled", "db-orm-active", "db-orm-jdbc-enabled", "db-orm-reactive-enabled",
                 "db-orm-dev-ui-allow-hql", "db-orm-validate-in-dev-mode", "db-orm-second-level-caching-enabled",
-                "db-orm-sql-load-script")) {
+                "db-orm-sql-load-script", "db-orm-database-orm-compatibility-version")) {
             assertNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option));
             assertNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option + "-my-store"));
         }
-        // the schema and the mapping files of the default persistence unit are managed by Keycloak
+        // Keycloak manages the schema and the mapping files of the default persistence unit, and maps its entities to the
+        // catalog and the column types of that schema
         for (String option : List.of("db-orm-mapping-files", "db-orm-physical-naming-strategy",
                 "db-orm-implicit-naming-strategy", "db-orm-quote-identifiers-strategy", "db-orm-schema-management-strategy",
-                "db-orm-schema-management-create-schemas", "db-orm-schema-management-halt-on-error", "db-orm-schema-management-extra-physical-table-types")) {
+                "db-orm-schema-management-create-schemas", "db-orm-schema-management-halt-on-error", "db-orm-schema-management-extra-physical-table-types",
+                "db-orm-database-default-catalog", "db-orm-database-start-offline", "db-orm-jdbc-timezone",
+                "db-orm-discriminator-ignore-explicit-for-joined", "db-orm-mapping-boolean-preferred-jdbc-type",
+                "db-orm-mapping-duration-preferred-jdbc-type", "db-orm-mapping-instant-preferred-jdbc-type",
+                "db-orm-mapping-uuid-preferred-jdbc-type", "db-orm-mapping-timezone-default-storage", "db-orm-mapping-id-optimizer-default")) {
             assertNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option));
             assertNotNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option + "-my-store"));
         }

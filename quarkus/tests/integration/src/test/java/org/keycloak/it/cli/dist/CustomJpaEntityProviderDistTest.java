@@ -60,7 +60,8 @@ public class CustomJpaEntityProviderDistTest {
     private static final String NEW_USER_STORE_PACKAGES = "--db-jpa-packages-new-user-store=" + ENTITY_PACKAGE + ".user,org.keycloak.acme.test";
     private static final String EXPLICIT_CUSTOM_STORE_PACKAGES = "--db-jpa-packages-explicit-custom-store=" + ENTITY_PACKAGE + ".custom";
     private static final String CLIENT_STORE_PACKAGES = "--db-jpa-packages-client-store=" + ENTITY_PACKAGE + ".client";
-    private static final String MULTIPLE_DATASOURCES_MSG = "Multiple datasources are specified: explicit-custom-store, <default>, client-store, new-user-store";
+    private static final String MULTIPLE_DATASOURCES_PREFIX = "Multiple datasources are specified: ";
+    private static final String MULTIPLE_DATASOURCES_MSG = MULTIPLE_DATASOURCES_PREFIX + "explicit-custom-store, <default>, client-store, new-user-store";
 
     @Test
     @BeforeStartDistribution(SetClientStoreDbKindWithQuarkusProperty.class)
@@ -72,16 +73,15 @@ public class CustomJpaEntityProviderDistTest {
         result.assertMessage(MULTIPLE_DATASOURCES_MSG);
         result.assertMessage("You have set DB kind for 'client-store' datasource via a Quarkus property. This approach is deprecated and you should use the Keycloak 'db-kind-client-store' property.");
         result.assertBuild();
+        // Quarkus logs it when it builds the server, for model classes that no persistence unit manages
+        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
 
         result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
-        result.assertNoError("Detected additional named datasources without a DB kind set");
-
         // the Quarkus property sets no URL, so Quarkus deactivates the datasource and the unit without entities
         result.assertMessage("Datasource 'client-store' is not active, so the 'client-store' persistence unit is skipped");
         result.assertNoMessage("Datasource 'new-user-store' is not active, so the 'new-user-store' persistence unit is skipped");
         result.assertNoMessage("Datasource 'explicit-custom-store' is not active, so the 'explicit-custom-store' persistence unit is skipped");
         result.assertNoMessage("Persistence-unit [<default>] sets unsupported properties");
-        result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
         result.assertStarted();
     }
 
@@ -98,8 +98,9 @@ public class CustomJpaEntityProviderDistTest {
     @Test
     @Launch({ "start-dev", "--db=dev-file", NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, CLIENT_STORE_PACKAGES })
     void notSpecifiedDbKind(CLIResult cliResult) {
-        // it is printed at build time and the check done at runtime
-        cliResult.assertNoMessage(MULTIPLE_DATASOURCES_MSG);
+        // the build logs the datasources that have a DB kind before it fails, and here only the default datasource
+        // has one
+        cliResult.assertNoMessage(MULTIPLE_DATASOURCES_PREFIX);
         cliResult.assertError("Detected additional named datasources without a DB kind set, please specify: kc.db-kind-client-store,kc.db-kind-explicit-custom-store,kc.db-kind-new-user-store");
     }
 
