@@ -875,7 +875,7 @@ To map entities of an additional persistence unit with XML, give the mapping fil
 Put them on the entity classes or their attributes instead.
 
 NOTE: {project_name} does not support persistence units defined in a `META-INF/persistence.xml` file.
-It ignores the file and logs a warning at build time.
+It ignores the file.
 To migrate such a persistence unit, see the link:{upgradingguide_link}[{upgradingguide_name}].
 
 [[persistence-unit-multitenancy]]
