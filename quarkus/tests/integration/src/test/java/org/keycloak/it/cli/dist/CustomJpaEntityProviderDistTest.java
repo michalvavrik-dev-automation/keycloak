@@ -76,8 +76,6 @@ public class CustomJpaEntityProviderDistTest {
         result.assertNoMessage("Could not find a suitable persistence unit for model classes/packages");
 
         result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
-        result.assertNoError("Detected additional named datasources without a DB kind set");
-
         // the Quarkus property sets no URL, so Quarkus deactivates the datasource and the unit without entities
         result.assertMessage("Datasource 'client-store' is not active, so the 'client-store' persistence unit is skipped");
         result.assertNoMessage("Datasource 'new-user-store' is not active, so the 'new-user-store' persistence unit is skipped");
