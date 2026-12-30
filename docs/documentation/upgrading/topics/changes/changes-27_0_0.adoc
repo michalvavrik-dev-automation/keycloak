@@ -219,9 +219,12 @@ The name of the datasource must not be the ID of a {project_name} provider, such
 Rename such a datasource, otherwise the build fails.
 {project_name} supports one persistence unit per datasource.
 If two persistence units used one datasource, merge them by listing the packages of both in the `db-jpa-packages-<datasource>` option.
+The merged persistence unit has the name of the datasource and one configuration, so every extension obtains it with that name.
 To keep them separate, define a second datasource with the same connection settings.
 The two persistence units then use separate connections, so one does not see the uncommitted changes of the other.
-A transaction that uses both is a distributed transaction, which PostgreSQL rejects unless its `max_prepared_transactions` setting allows prepared transactions.
+A row that references an uncommitted row of the other persistence unit violates its foreign key constraint.
+A transaction that uses both is a distributed transaction, like every transaction that uses two datasources.
+PostgreSQL rejects it at commit with the error `prepared transactions are disabled`, unless its `max_prepared_transactions` setting is greater than zero.
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
 The `db-jpa-packages-<datasource>` option lists packages instead.
 It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
