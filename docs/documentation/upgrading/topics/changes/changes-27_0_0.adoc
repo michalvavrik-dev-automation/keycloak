@@ -216,7 +216,7 @@ The name of the datasource must not be the ID of a {project_name} provider, such
 Rename such a datasource, otherwise the build fails.
 The same applies to the name that directly follows `quarkus.hibernate-orm.` in a Quarkus property, such as `query` in `quarkus.hibernate-orm.query.in-clause-parameter-padding`.
 {project_name} does not support more than one persistence unit per datasource.
-If two of your persistence units used one datasource, list the packages of both in the `db-jpa-packages-<datasource>` option, or define a second datasource with the same connection settings.
+If two of your persistence units used one datasource, list the packages of both in the `db-jpa-packages-<datasource>` option.
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
 The `db-jpa-packages-<datasource>` option lists packages instead.
 It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
