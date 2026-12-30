@@ -284,6 +284,7 @@ Hibernate ORM does not run such a file when it creates the tables.
 * The second-level cache is disabled, as described in the section "Hibernate second-level cache disabled".
 
 The `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>` options now apply to the persistence unit of the datasource at start, like other run time options.
+A value that you set only for the `build` command has no effect.
 
 === Converters with `autoApply = true` in the default persistence unit
 // https://github.com/keycloak/keycloak/issues/41465
