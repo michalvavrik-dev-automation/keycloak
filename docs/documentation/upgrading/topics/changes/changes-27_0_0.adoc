@@ -202,7 +202,6 @@ With the `update` strategy an empty database is always initialized, regardless o
 // https://github.com/keycloak/keycloak/issues/41465
 
 {project_name} ignores the `META-INF/persistence.xml` file of an extension.
-It logs a warning at build time for every such file, until you remove the file from the extension.
 Define the persistence unit of an additional datasource with the `db-jpa-packages-<datasource>` option instead, as described in the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
 Without this option, the entities of the extension belong to the default persistence unit of {project_name}.
 The server then fails to start if one of these entities has the name of a {project_name} entity, such as `UserEntity`.
@@ -215,11 +214,9 @@ The persistence unit has the name of its datasource.
 If your persistence unit had another name, rename the datasource in your configuration, or pass the name of the datasource to `session.getProvider(JpaConnectionProvider.class, ...)` in your extension.
 The name of the datasource must not be the ID of a {project_name} provider, such as `legacy` or `ldap`.
 Rename such a datasource, otherwise the build fails.
-{project_name} supports one persistence unit per datasource.
-If two persistence units used one datasource, merge them by listing the packages of both in the `db-jpa-packages-<datasource>` option.
-To keep them separate, define a second datasource with the same connection settings.
-The two persistence units then use separate connections, so one does not see the uncommitted changes of the other.
-A transaction that uses both is a distributed transaction, which PostgreSQL rejects unless its `max_prepared_transactions` setting allows prepared transactions.
+The same applies to the name that directly follows `quarkus.hibernate-orm.` in a Quarkus property, such as `query` in `quarkus.hibernate-orm.query.in-clause-parameter-padding`.
+{project_name} does not support more than one persistence unit per datasource.
+If two of your persistence units used one datasource, list the packages of both in the `db-jpa-packages-<datasource>` option, or define a second datasource with the same connection settings.
 The `<class>` elements of a persistence unit in the `persistence.xml` file listed its entities one by one.
 The `db-jpa-packages-<datasource>` option lists packages instead.
 It moves every entity in these packages and their sub-packages to the persistence unit of the datasource.
@@ -282,8 +279,8 @@ Set `db-orm-fetch-batch-size-<datasource>` to `-1` to disable batch fetching.
 * `hibernate.query.in_clause_parameter_padding` is enabled.
 Set `db-orm-query-in-clause-parameter-padding-<datasource>` to `false` to disable it.
 * Hibernate ORM does not compare the increment of a database sequence with the allocation size of its entity.
-* Hibernate ORM does not run the `import.sql` file of the extension when it creates the tables.
-To run it, set the Hibernate ORM property `hibernate.hbm2ddl.import_files` to `/import.sql`.
+* {project_name} does not support an `import.sql` file in an extension.
+Hibernate ORM no longer runs such a file when it creates the tables.
 * The second-level cache is disabled, as described in the section "Hibernate second-level cache disabled".
 
 The `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>` options now apply to the persistence unit of the datasource at start, like other run time options.
