@@ -20,11 +20,13 @@ package org.keycloak.quarkus.deployment;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Modifier;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -48,12 +50,14 @@ import java.util.logging.Handler;
 import java.util.stream.Collectors;
 
 import jakarta.inject.Singleton;
+import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Transient;
 
 import org.keycloak.Config;
 import org.keycloak.authentication.AuthenticatorSpi;
@@ -153,9 +157,11 @@ import io.quarkus.deployment.builditem.HotDeploymentWatchedFileBuildItem;
 import io.quarkus.deployment.builditem.IndexDependencyBuildItem;
 import io.quarkus.deployment.builditem.LogHandlerBuildItem;
 import io.quarkus.deployment.builditem.StaticInitConfigBuilderBuildItem;
+import io.quarkus.deployment.util.JandexUtil;
 import io.quarkus.hibernate.orm.deployment.HibernateOrmConfig;
 import io.quarkus.hibernate.orm.deployment.HibernateOrmConfigPersistenceUnit;
 import io.quarkus.hibernate.orm.deployment.JpaModelPersistenceUnitContributionBuildItem;
+import io.quarkus.hibernate.orm.deployment.PersistenceUnitDescriptorBuildItem;
 import io.quarkus.hibernate.orm.deployment.integration.HibernateOrmIntegrationRuntimeConfiguredBuildItem;
 import io.quarkus.hibernate.orm.deployment.spi.AdditionalJpaModelBuildItem;
 import io.quarkus.hibernate.orm.deployment.xml.QuarkusMappingFileParser;
@@ -189,8 +195,10 @@ import org.jboss.jandex.AnnotationTransformation;
 import org.jboss.jandex.AnnotationValue;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.DotName;
+import org.jboss.jandex.FieldInfo;
 import org.jboss.jandex.IndexView;
 import org.jboss.jandex.MethodInfo;
+import org.jboss.jandex.PrimitiveType;
 import org.jboss.jandex.Type;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.model.HandlerChainCustomizer;
@@ -220,9 +228,12 @@ class KeycloakProcessor {
 
     private static final DotName JPA_ENTITY = DotName.createSimple(Entity.class);
     private static final DotName JPA_MAPPED_SUPERCLASS = DotName.createSimple(MappedSuperclass.class);
+    private static final DotName JPA_CONVERTER = DotName.createSimple(Converter.class);
+    private static final DotName JPA_ATTRIBUTE_CONVERTER = DotName.createSimple(AttributeConverter.class);
+    private static final DotName JPA_TRANSIENT = DotName.createSimple(Transient.class);
     // annotations of the classes the Hibernate ORM extension collects as JPA model classes
     private static final List<DotName> JPA_MODEL_CLASS_ANNOTATIONS = List.of(JPA_ENTITY, JPA_MAPPED_SUPERCLASS,
-            DotName.createSimple(Embeddable.class), DotName.createSimple(Converter.class));
+            DotName.createSimple(Embeddable.class), JPA_CONVERTER);
     // annotations whose class value(s) the Hibernate ORM extension collects as JPA model classes
     private static final List<DotName> JPA_MODEL_CLASS_REFERENCE_ANNOTATIONS = List.of(
             DotName.createSimple(IdClass.class), DotName.createSimple(EntityListeners.class));
@@ -868,6 +879,98 @@ class KeycloakProcessor {
         private void assign(String className, Set<String> units) {
             assignments.computeIfAbsent(className, c -> new TreeSet<>()).addAll(units);
         }
+    }
+
+    /**
+     * Hibernate ORM applies a converter with auto-apply to every attribute of its type in the persistence unit that manages
+     * the converter. A converter of an extension that the default persistence unit manages therefore converts the attributes
+     * of the entities of Keycloak. Keycloak then reads and writes its own data wrongly, or fails to start with an error that
+     * names neither the converter nor the extension.
+     */
+    @BuildStep
+    @Produce(ValidatePersistenceUnitsBuildItem.class)
+    void checkAutoApplyConverters(List<PersistenceUnitDescriptorBuildItem> persistenceUnits, CombinedIndexBuildItem indexBuildItem) {
+        for (PersistenceUnitDescriptorBuildItem unit : persistenceUnits) {
+            if (QUARKUS_DEFAULT_PERSISTENCE_UNIT.equals(unit.getPersistenceUnitName())) {
+                checkDefaultUnitConverters(indexBuildItem.getIndex(), indexBuildItem.getComputingIndex(), unit.getManagedClassNames(),
+                        KeycloakProcessor::isKeycloakModelClass).ifPresent(this::throwConfigError);
+            }
+        }
+    }
+
+    private static boolean isKeycloakModelClass(String className) {
+        return DatabasePropertyMappers.DEFAULT_PERSISTENCE_UNIT_PACKAGES.stream().anyMatch(pkg -> className.startsWith(pkg + "."));
+    }
+
+    /**
+     * Hibernate ORM matches a converter with an attribute, a collection element or a map key whose type, boxed, is assignable
+     * to the type that the converter converts. The fields of the model classes of Keycloak stand for their attributes,
+     * because these classes use field access.
+     *
+     * @param managedClassNames the classes and packages that the default persistence unit manages
+     * @param isKeycloakClass whether the class of the given name is a model class of Keycloak
+     * @return the error for the first converter with auto-apply that is no class of Keycloak and matches an attribute of the
+     *         entities of Keycloak
+     */
+    static Optional<String> checkDefaultUnitConverters(IndexView index, IndexView computingIndex, Collection<String> managedClassNames,
+            Predicate<String> isKeycloakClass) {
+        Set<DotName> attributeTypes = new HashSet<>();
+        List<ClassInfo> converters = new ArrayList<>();
+        for (String className : managedClassNames) {
+            // the computing index would warn about the packages
+            ClassInfo managedClass = index.getClassByName(className);
+            if (managedClass == null) {
+                continue;
+            }
+            if (isKeycloakClass.test(className)) {
+                for (FieldInfo field : managedClass.fields()) {
+                    if (Modifier.isStatic(field.flags()) || Modifier.isTransient(field.flags()) || field.hasAnnotation(JPA_TRANSIENT)) {
+                        continue;
+                    }
+                    Type type = field.type();
+                    // of a collection or map, Hibernate ORM converts the elements and keys
+                    for (Type valueType : type.kind() == Type.Kind.PARAMETERIZED_TYPE ? type.asParameterizedType().arguments() : List.of(type)) {
+                        addWithSupertypes(valueType.kind() == Type.Kind.PRIMITIVE ? PrimitiveType.box(valueType.asPrimitiveType()).name() : valueType.name(),
+                                computingIndex, attributeTypes);
+                    }
+                }
+            } else if (isAutoApplyConverter(managedClass)) {
+                converters.add(managedClass);
+            }
+        }
+        for (ClassInfo converter : converters) {
+            List<Type> typeArguments = JandexUtil.resolveTypeParameters(converter.name(), JPA_ATTRIBUTE_CONVERTER, computingIndex);
+            if (!typeArguments.isEmpty() && attributeTypes.contains(typeArguments.get(0).name())) {
+                return Optional.of(("The converter '%s' with 'autoApply = true' belongs to the default persistence unit, where it would convert the attributes "
+                        + "of the type '%s' in the entities of Keycloak. List the package of the converter in the '%s' option of the persistence unit "
+                        + "that uses it, or remove 'autoApply = true' and reference the converter with @Convert.")
+                        .formatted(converter.name(), typeArguments.get(0).name(), DatabaseOptions.DB_JPA_PACKAGES.getKey()));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isAutoApplyConverter(ClassInfo classInfo) {
+        AnnotationInstance converter = classInfo.declaredAnnotation(JPA_CONVERTER);
+        AnnotationValue autoApply = converter == null ? null : converter.value("autoApply");
+        // Hibernate ORM registers no abstract class as converter
+        return autoApply != null && autoApply.asBoolean() && !classInfo.isAbstract();
+    }
+
+    private static void addWithSupertypes(DotName typeName, IndexView computingIndex, Set<DotName> types) {
+        if (!types.add(typeName)) {
+            return;
+        }
+        ClassInfo type = computingIndex.getClassByName(typeName);
+        if (type == null) {
+            // the index has no class for an array, which a converter of Object converts as well
+            types.add(DotName.OBJECT_NAME);
+            return;
+        }
+        if (type.superName() != null) {
+            addWithSupertypes(type.superName(), computingIndex, types);
+        }
+        type.interfaceNames().forEach(name -> addWithSupertypes(name, computingIndex, types));
     }
 
     @Produce(LogHandlerBuildItem.class)

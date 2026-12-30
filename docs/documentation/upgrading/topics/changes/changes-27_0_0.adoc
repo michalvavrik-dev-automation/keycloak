@@ -226,7 +226,8 @@ It moves every entity in these packages and their sub-packages to the persistenc
 If your extension uses some of these entities through the default persistence unit of {project_name}, move them to a package that the option does not cover.
 List the package of a converter with `autoApply = true` as well.
 Outside these packages, such a converter belongs to the default persistence unit of {project_name}.
-It then converts the attributes of its type in the entities of {project_name} and not in yours.
+It then does not convert the attributes of your entities in these packages.
+The build fails if it would convert an attribute of an entity of {project_name}, such as an attribute of the type `String` or `Boolean`.
 An embeddable, an ID class, an entity listener and a converter without `autoApply = true` can stay outside these packages.
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
