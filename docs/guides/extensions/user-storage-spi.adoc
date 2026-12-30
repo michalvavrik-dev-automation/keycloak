@@ -45,7 +45,7 @@ You can use the new entity manager (for the `user-store` datasource) as follows:
 [source,java]
 ----
 EntityManager em = session.getProvider(JpaConnectionProvider.class, "user-store").getEntityManager();
-var user = em.find(org.your.extension.UserEntity.class, 123L);
+var user = em.find(org.your.extension.entity.UserEntity.class, 123L);
 ----
 
 ===  Provider interfaces
