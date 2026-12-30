@@ -835,6 +835,7 @@ The build time option `db-jpa-packages-<datasource>` defines the persistence uni
 Its value is a comma-separated list of the packages of your JPA entities.
 The persistence unit manages every entity in these packages and in their sub-packages.
 The persistence unit has the name of the datasource.
+{project_name} does not support more than one persistence unit per datasource.
 
 The following example defines the persistence unit `user-store` for the entities in the package `org.your.extension.entity`.
 
