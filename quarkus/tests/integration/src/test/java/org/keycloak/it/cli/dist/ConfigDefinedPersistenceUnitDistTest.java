@@ -3,6 +3,8 @@ package org.keycloak.it.cli.dist;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,6 +54,9 @@ public class ConfigDefinedPersistenceUnitDistTest {
             "--db-url-full-my-store=jdbc:h2:mem:my-store;DB_CLOSE_DELAY=-1;INIT=CREATE TABLE IF NOT EXISTS CONFIG_UNIT_ENTITY(ID VARCHAR(255) PRIMARY KEY)",
             "--db-username-my-store=sa", "--db-password-my-store=sa", "--log-level=org.hibernate.orm.jpa:debug" };
     private static final String[] START = concat(new String[] { "start", "--optimized" }, START_OPTIONS);
+    // the datasource without the script of START_OPTIONS that creates the table of the entity
+    private static final String[] START_WITHOUT_TABLE = { "start", "--optimized", "--http-enabled=true", "--hostname-strict=false",
+            "--db-url-full-my-store=jdbc:h2:mem:my-store;DB_CLOSE_DELAY=-1", "--db-username-my-store=sa", "--db-password-my-store=sa" };
     // a start that rebuilds the server image if the build time options changed
     private static final String[] START_AUTO_BUILD = concat(concat(new String[] { "start" }, BUILD_OPTIONS), START_OPTIONS);
     private static final String[] RUNTIME_OPTIONS = { "--db-debug-jpql-my-store=true", "--db-log-slow-queries-threshold-my-store=1234", "--db-schema-my-store=PUBLIC" };
@@ -231,23 +236,40 @@ public class ConfigDefinedPersistenceUnitDistTest {
     @Test
     void schemaManagementOfPersistenceUnit(KeycloakRunner runner) {
         assertBuilt(runner.run(BUILD));
-        // the datasource without the script of START_OPTIONS that creates the table of the entity
-        String[] start = { "start", "--optimized", "--http-enabled=true", "--hostname-strict=false",
-                "--db-url-full-my-store=jdbc:h2:mem:my-store;DB_CLOSE_DELAY=-1", "--db-username-my-store=sa", "--db-password-my-store=sa" };
 
         // Hibernate ORM leaves the schema of the unit alone by default
-        CLIResult result = runner.run(start);
+        CLIResult result = runner.run(START_WITHOUT_TABLE);
         result.assertStarted();
         when().get("/realms/master/config-unit/" + UNIT + "/entities").then().statusCode(500);
         runner.stop();
 
         // a run time option, which needs no build
         runner.setEnvVar("KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_MY_STORE", "update");
-        result = runner.run(start);
+        result = runner.run(START_WITHOUT_TABLE);
         result.assertStarted();
         when().post("/realms/master/config-unit/" + UNIT + "/entities/a").then().statusCode(204);
         assertEquals(List.of("a"), when().get("/realms/master/config-unit/" + UNIT + "/entities").then().statusCode(200).extract().jsonPath().getList("", String.class));
         runner.stop();
+    }
+
+    @Test
+    void importScriptOfExtensionIsNotRunByDefault(KeycloakRunner runner, RawDistRootPath dist) throws IOException {
+        // Quarkus sets hibernate.hbm2ddl.skip_default_import_file for the unit
+        assertEquals(List.of(), entitiesAfterStartWithImportScript(runner, dist));
+    }
+
+    @Test
+    void importScriptOfExtensionIsRunWithUnsupportedProperty(KeycloakRunner runner, RawDistRootPath dist) throws IOException {
+        Path quarkusProperties = dist.getDistRootPath().resolve("conf").resolve("quarkus.properties");
+        // quarkus.hibernate-orm.sql-load-script cannot name the file, because Quarkus looks it up in the archive of the
+        // server only
+        Files.writeString(quarkusProperties, "quarkus.hibernate-orm.\"my-store\".unsupported-properties.\"jakarta.persistence.sql-load-script-source\"=/import.sql\n",
+                StandardCharsets.UTF_8);
+        try {
+            assertEquals(List.of("from-import-sql"), entitiesAfterStartWithImportScript(runner, dist));
+        } finally {
+            Files.deleteIfExists(quarkusProperties);
+        }
     }
 
     @Test
@@ -337,6 +359,20 @@ public class ConfigDefinedPersistenceUnitDistTest {
 
     private static Map<String, String> settings(String unit) {
         return when().get("/realms/master/config-unit/" + unit + "/settings").then().statusCode(200).extract().jsonPath().getMap("", String.class, String.class);
+    }
+
+    private static List<String> entitiesAfterStartWithImportScript(KeycloakRunner runner, RawDistRootPath dist) throws IOException {
+        // Hibernate ORM looks for the file at the root of the JAR by default, and TestProvider adds files to META-INF only
+        try (FileSystem providerJar = FileSystems.newFileSystem(dist.getDistRootPath().resolve("providers").resolve(new ConfigUnitTestProvider().getName() + ".jar"))) {
+            Files.writeString(providerJar.getPath("import.sql"), "INSERT INTO CONFIG_UNIT_ENTITY (ID) VALUES ('from-import-sql');\n", StandardCharsets.UTF_8);
+        }
+        assertBuilt(runner.run(BUILD));
+        // Hibernate ORM runs an import script only when it creates the tables
+        runner.setEnvVar("KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_MY_STORE", "drop-and-create");
+        runner.run(START_WITHOUT_TABLE).assertStarted();
+        List<String> entities = when().get("/realms/master/config-unit/" + UNIT + "/entities").then().statusCode(200).extract().jsonPath().getList("", String.class);
+        runner.stop();
+        return entities;
     }
 
     /**
