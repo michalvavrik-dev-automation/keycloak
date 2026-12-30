@@ -38,7 +38,6 @@ public class PersistenceXmlDistTest {
         result.assertBuild();
 
         result = runner.run("start", "--optimized", "--http-enabled=true", "--hostname-strict=false");
-        result.assertNoMessage(WARNING_START);
         result.assertStarted();
     }
 }

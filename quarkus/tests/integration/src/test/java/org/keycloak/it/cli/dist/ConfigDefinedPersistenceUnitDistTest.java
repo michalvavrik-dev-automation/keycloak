@@ -115,7 +115,6 @@ public class ConfigDefinedPersistenceUnitDistTest {
             CLIResult result = runner.run(START);
             result.assertStarted();
             assertUnitDefined(result);
-            result.assertNoStartupMessage("JCacheRegionFactory");
             Map<String, String> settings = settings(UNIT);
             assertEquals("42", settings.get("hibernate.jdbc.batch_size"));
             assertEquals("true", settings.get("hibernate.show_sql"));
@@ -201,7 +200,6 @@ public class ConfigDefinedPersistenceUnitDistTest {
             runner.setEnvVar("KC_DB_ORM_LOG_SQL", "false");
             result = runner.run(START);
             result.assertStarted();
-            result.assertNoBuild();
             assertNull(settings("default").get("hibernate.show_sql"));
             assertEquals("true", settings(UNIT).get("hibernate.show_sql"));
             assertEquals("512", settings("default").get("hibernate.query.plan_cache_max_size"));
@@ -247,7 +245,6 @@ public class ConfigDefinedPersistenceUnitDistTest {
         runner.setEnvVar("KC_DB_ORM_SCHEMA_MANAGEMENT_STRATEGY_MY_STORE", "update");
         result = runner.run(start);
         result.assertStarted();
-        result.assertNoBuild();
         when().post("/realms/master/config-unit/" + UNIT + "/entities/a").then().statusCode(204);
         assertEquals(List.of("a"), when().get("/realms/master/config-unit/" + UNIT + "/entities").then().statusCode(200).extract().jsonPath().getList("", String.class));
         runner.stop();

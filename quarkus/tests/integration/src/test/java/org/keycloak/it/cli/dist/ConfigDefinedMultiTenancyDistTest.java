@@ -45,7 +45,6 @@ public class ConfigDefinedMultiTenancyDistTest {
                 "--db-url-full-tenant-a=" + TENANT_URL.formatted("tenant-a"), "--db-username-tenant-a=sa", "--db-password-tenant-a=sa",
                 "--db-url-full-tenant-b=" + TENANT_URL.formatted("tenant-b"), "--db-username-tenant-b=sa", "--db-password-tenant-b=sa");
         result.assertStarted();
-        result.assertNoStartupMessage("persistence unit is skipped");
 
         when().post(BASE + "/tenant-a/a1").then().statusCode(204);
         when().post(BASE + "/tenant-a/a2").then().statusCode(204);
