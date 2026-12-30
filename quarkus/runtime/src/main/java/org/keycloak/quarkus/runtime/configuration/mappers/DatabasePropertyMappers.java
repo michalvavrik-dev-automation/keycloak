@@ -583,6 +583,7 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
     public void validateConfig(Picocli picocli) {
         validateUnknownHibernateOrmOptions();
         validateHibernateOrmOptionsOfDatasources();
+        validateNamesOfPersistenceUnits();
         validateQuarkusPropertiesOfPersistenceUnits();
         Configuration.getOptionalIntegerValue(DB_POOL_MAX_SIZE).ifPresent(poolMaxSize -> {
             if (poolMaxSize < JDBC_PING_MIN_POOL_MAX_SIZE && isJdbcPingStack()) {
@@ -641,6 +642,41 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                     options.size() == 1 ? "ies" : "y",
                     WildcardOptionsUtil.getWildcardNamedKey(DatabaseOptions.DB_JPA_PACKAGES.getKey(), entry.getKey()));
         }).collect(Collectors.joining("\n")));
+    }
+
+    /**
+     * Hibernate ORM properties of a persistence unit whose names continue with a map key, such as
+     * {@code quarkus.hibernate-orm.cache."<region>".memory.object-count}. {@link HibernateOrmProperties} does not list
+     * them. {@code DatabasePropertyMappersTest} checks that the list is complete.
+     */
+    static final Set<String> HIBERNATE_ORM_PROPERTIES_WITH_MAP_KEY = Set.of("cache", "unsupported-properties");
+
+    /**
+     * The first segments of the Hibernate ORM property names after {@code quarkus.hibernate-orm.}, such as {@code query}
+     * in {@code quarkus.hibernate-orm.query.in-clause-parameter-padding} and {@code packages} in
+     * {@code quarkus.hibernate-orm.packages}.
+     */
+    static Set<String> getFirstSegmentsOfHibernateOrmProperties() {
+        return Stream.concat(HIBERNATE_ORM_PROPERTIES_WITH_MAP_KEY.stream(),
+                HibernateOrmProperties.getProperties().values().stream().map(property -> property.suffix().split("\\.", 2)[0]))
+                .collect(Collectors.toCollection(TreeSet::new));
+    }
+
+    /**
+     * SmallRye Config also reads the first segment of a Hibernate ORM property name as the unquoted name of a persistence
+     * unit, see {@link #validateQuarkusPropertiesOfPersistenceUnits}. Such properties are valid, and Keycloak sets some of
+     * them itself, so the name of the datasource is rejected instead of the property.
+     */
+    private static void validateNamesOfPersistenceUnits() {
+        List<String> errors = getFirstSegmentsOfHibernateOrmProperties().stream()
+                .filter(DatabasePropertyMappers::isPersistenceUnitConfigured)
+                .map(datasource -> ("The persistence unit of the datasource '%1$s' has the name of the datasource, and Quarkus reads the properties that start with "
+                        + "'%2$s%1$s' as properties of the default persistence unit or of all persistence units, not of the persistence unit '%1$s'. "
+                        + "Rename the datasource.").formatted(datasource, QUARKUS_HIBERNATE_ORM_PREFIX))
+                .toList();
+        if (!errors.isEmpty()) {
+            throw new PropertyException(String.join("\n", errors));
+        }
     }
 
     /**

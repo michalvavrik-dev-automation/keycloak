@@ -215,6 +215,7 @@ The persistence unit has the name of its datasource.
 If your persistence unit had another name, rename the datasource in your configuration, or pass the name of the datasource to `session.getProvider(JpaConnectionProvider.class, ...)` in your extension.
 The name of the datasource must not be the ID of a {project_name} provider, such as `legacy` or `ldap`.
 Rename such a datasource, otherwise the build fails.
+The same applies to the name that directly follows `quarkus.hibernate-orm.` in a Quarkus property, such as `query` in `quarkus.hibernate-orm.query.in-clause-parameter-padding`.
 {project_name} supports one persistence unit per datasource.
 If two persistence units used one datasource, merge them by listing the packages of both in the `db-jpa-packages-<datasource>` option.
 To keep them separate, define a second datasource with the same connection settings.

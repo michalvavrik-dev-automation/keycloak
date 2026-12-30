@@ -861,6 +861,7 @@ For example, `db-orm-schema-management-strategy-<datasource>` lets Hibernate ORM
 
 The packages must not overlap with the packages of the entities of {project_name}.
 The name of the datasource must not be the ID of a {project_name} provider, such as `default` or `jpa`.
+It must not be the name that directly follows `quarkus.hibernate-orm.` in a Quarkus property either, such as `query` in `quarkus.hibernate-orm.query.in-clause-parameter-padding`.
 
 JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the default persistence unit of {project_name}.
 So does a converter with `autoApply = true`.

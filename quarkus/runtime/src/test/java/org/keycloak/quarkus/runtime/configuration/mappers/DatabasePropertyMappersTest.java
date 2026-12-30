@@ -19,6 +19,10 @@ import org.keycloak.config.DatabaseOptions;
 import org.keycloak.quarkus.runtime.configuration.HibernateOrmProperties;
 import org.keycloak.quarkus.runtime.configuration.HibernateOrmProperties.HibernateOrmProperty;
 
+import io.quarkus.hibernate.orm.deployment.HibernateOrmConfig;
+import io.quarkus.hibernate.orm.runtime.HibernateOrmRuntimeConfig;
+import io.smallrye.config.ConfigMappings;
+import io.smallrye.config.ConfigMappings.ConfigClass;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -58,6 +62,24 @@ public class DatabasePropertyMappersTest {
         assertEquals("The deprecated Hibernate ORM properties that DatabasePropertyMappers lists changed. List the property that replaces a newly "
                 + "deprecated one like the deprecated one. Then update LISTED_DEPRECATED_PROPERTIES and the lists in docs/guides/server/db.adoc.",
                 LISTED_DEPRECATED_PROPERTIES, listedDeprecated);
+    }
+
+    // HibernateOrmProperties lists no property with a map key. Only this test notices that a Quarkus upgrade adds one whose
+    // first segment HIBERNATE_ORM_PROPERTIES_WITH_MAP_KEY does not list.
+    @Test
+    public void theFirstSegmentsOfTheHibernateOrmPropertiesAreComplete() {
+        Set<String> firstSegments = new TreeSet<>();
+        for (Class<?> configRoot : List.of(HibernateOrmConfig.class, HibernateOrmRuntimeConfig.class)) {
+            for (String name : ConfigMappings.getProperties(ConfigClass.configClass(configRoot, HibernateOrmProperties.PREFIX)).keySet()) {
+                // "*" stands for the name of a named persistence unit
+                if (name.startsWith(HibernateOrmProperties.PREFIX + ".") && !name.startsWith(HibernateOrmProperties.PREFIX + ".*")) {
+                    firstSegments.add(name.substring(HibernateOrmProperties.PREFIX.length() + 1).split("[.\\[]", 2)[0]);
+                }
+            }
+        }
+        assertEquals("The first segments of the Quarkus Hibernate ORM properties differ from the ones that DatabasePropertyMappers derives. "
+                + "Update HIBERNATE_ORM_PROPERTIES_WITH_MAP_KEY, which lists the ones of the properties with a map key.",
+                firstSegments, DatabasePropertyMappers.getFirstSegmentsOfHibernateOrmProperties());
     }
 
     // A property that a Quarkus upgrade adds becomes an option unless DatabasePropertyMappers lists it. The snapshot turns
