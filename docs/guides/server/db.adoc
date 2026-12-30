@@ -936,6 +936,12 @@ Therefore, use `quarkus.datasource.user-store.db-kind=h2`, instead of `quarkus.d
 
 <@opts.printRelevantOptions includedOptions="db db-* transaction-xa-enabled transaction-default-timeout transaction-setup-timeout" excludedOptions="db-*-<datasource>">
 
+=== Transactions that use two datasources
+
+An additional datasource uses XA transactions by default, as set by the build time option `transaction-xa-enabled-<datasource>`.
+A transaction that uses two datasources is a distributed transaction, even if both connect to the same database.
+PostgreSQL rejects it at commit with the error `prepared transactions are disabled`, unless its `max_prepared_transactions` setting is greater than zero.
+
 === Health checks
 
 Additional datasources are included by default in the readiness health check endpoint. If the additional datasource is not critical to your usage, you may exclude it from
