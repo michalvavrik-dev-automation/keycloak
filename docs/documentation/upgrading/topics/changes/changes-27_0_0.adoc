@@ -226,7 +226,8 @@ It moves every entity in these packages and their sub-packages to the persistenc
 If your extension uses some of these entities through the default persistence unit of {project_name}, move them to a package that the option does not cover.
 List the package of a converter with `autoApply = true` as well.
 Outside these packages, such a converter belongs to the default persistence unit of {project_name}.
-It then converts the attributes of its type in the entities of {project_name} and not in yours.
+It then does not convert the attributes of your entities in these packages.
+The build fails if it would convert an attribute of an entity of {project_name}, such as an attribute of the type `String` or `Boolean`.
 An embeddable, an ID class, an entity listener and a converter without `autoApply = true` can stay outside these packages.
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
@@ -286,6 +287,13 @@ To run it, set the Hibernate ORM property `hibernate.hbm2ddl.import_files` to `/
 * The second-level cache is disabled, as described in the section "Hibernate second-level cache disabled".
 
 The `db-schema-<datasource>`, `db-debug-jpql-<datasource>` and `db-log-slow-queries-threshold-<datasource>` options now apply to the persistence unit of the datasource at start, like other run time options.
+
+=== Converters with `autoApply = true` in the default persistence unit
+// https://github.com/keycloak/keycloak/issues/41465
+
+A converter with `autoApply = true` of an extension belongs to the default persistence unit of {project_name}, unless its package is listed in a `db-jpa-packages-<datasource>` option.
+The build now fails if such a converter would convert an attribute of an entity of {project_name}, for example an attribute of the type `String`, `Boolean`, `Long` or `Instant`.
+Remove `autoApply = true` and reference the converter with `@Convert` on the attributes of your entities.
 
 === Redirect URI loopback exceptions require literal IP addresses
 // https://github.com/keycloak/keycloak/issues/54413
