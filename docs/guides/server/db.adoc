@@ -868,7 +868,6 @@ JPA entities of your extension outside the packages of every `db-jpa-packages-<d
 So does a converter with `autoApply = true`.
 The build fails if such a converter would convert an attribute of an entity of {project_name}, such as an attribute of the type `String` or `Boolean`.
 List its package in the option of the persistence unit that uses it, or remove `autoApply = true` and reference the converter with `@Convert`.
-{project_name} logs a warning at build time if the packages of a `db-jpa-packages-<datasource>` option contain no class with the `@Entity` annotation and the persistence unit has no mapping file.
 A `META-INF/orm.xml` file in your extension maps entities of the default persistence unit only.
 To map entities of an additional persistence unit with XML, give the mapping file another name and set it with the `db-orm-mapping-files-<datasource>` option, for example `META-INF/user-store-orm.xml`.
 
