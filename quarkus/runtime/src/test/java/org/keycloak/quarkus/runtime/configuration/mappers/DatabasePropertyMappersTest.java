@@ -34,9 +34,10 @@ public class DatabasePropertyMappersTest {
     private static final Set<String> LISTED = Stream.of(DatabasePropertyMappers.HIBERNATE_ORM_PROPERTIES_NOT_EXPOSED,
             DatabasePropertyMappers.HIBERNATE_ORM_PROPERTIES_OF_NAMED_UNITS_ONLY).flatMap(Set::stream).collect(Collectors.toSet());
 
-    private static final Set<String> LISTED_DEPRECATED_PROPERTIES = new TreeSet<>(Set.of("blocking", "multitenant-schema-datasource",
+    private static final Set<String> LISTED_DEPRECATED_PROPERTIES = new TreeSet<>(Set.of("batch-fetch-size", "blocking",
             "database.generation", "database.generation.create-schemas", "database.generation.halt-on-error",
-            "database.globally-quoted-identifiers", "metadata-builder-contributor"));
+            "database.globally-quoted-identifiers", "dialect.storage-engine", "log-session-metrics", "log.bind-param", "max-fetch-depth",
+            "metadata-builder-contributor", "multitenant-schema-datasource", "validation.enabled"));
 
     private static final Path HIBERNATE_ORM_OPTIONS_SNAPSHOT = Path.of("src/test/resources/hibernate-orm-options.txt");
     private static final Path HIBERNATE_ORM_OPTIONS_ACTUAL = Path.of("target/hibernate-orm-options.txt");
@@ -62,6 +63,15 @@ public class DatabasePropertyMappersTest {
         assertEquals("The deprecated Hibernate ORM properties that DatabasePropertyMappers lists changed. List the property that replaces a newly "
                 + "deprecated one like the deprecated one. Then update LISTED_DEPRECATED_PROPERTIES and the lists in docs/guides/server/db.adoc.",
                 LISTED_DEPRECATED_PROPERTIES, listedDeprecated);
+    }
+
+    // No deprecated property has an option now, but a later Quarkus version can deprecate a property that has one.
+    @Test
+    public void theOptionOfADeprecatedHibernateOrmPropertyIsDeprecated() {
+        PropertyMapper<?> mapper = DatabasePropertyMappers.hibernateOrmMapper("db-orm-fetch-max-depth", Integer.class,
+                new HibernateOrmProperty("quarkus.hibernate-orm.fetch.max-depth", true, true, Integer.class, true));
+        assertEquals("Quarkus deprecated the property 'quarkus.hibernate-orm.fetch.max-depth'. Its documentation names the replacement.",
+                mapper.getOption().getDeprecatedMetadata().orElseThrow().getNote());
     }
 
     // HibernateOrmProperties lists no property with a map key. Only this test notices that a Quarkus upgrade adds one whose

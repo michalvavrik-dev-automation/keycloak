@@ -438,12 +438,15 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
      * cannot work with others, such as the ones that disable Hibernate ORM or a persistence unit and the dev mode settings.
      * Keycloak does not support the second-level cache. Quarkus looks up the SQL load script in the archive of the server
      * only, so a script of a provider cannot be set. The ORM compatibility version has no variant for a single persistence
-     * unit, so it would change how the default persistence unit maps the entities of Keycloak. A deprecated property is
-     * listed like the property that replaces it.
+     * unit, so it would change how the default persistence unit maps the entities of Keycloak. Quarkus deprecated the last
+     * eleven entries before the options existed. It removes them, and an option disappears with its property.
      */
     static final Set<String> HIBERNATE_ORM_PROPERTIES_NOT_EXPOSED = Set.of("packages", "datasource", "persistence-xml.ignore",
             "enabled", "active", "jdbc.enabled", "reactive.enabled", "second-level-caching-enabled", "dev-ui.allow-hql", "validate-in-dev-mode",
-            "sql-load-script", "blocking", "multitenant-schema-datasource", "database.orm-compatibility.version");
+            "sql-load-script", "database.orm-compatibility.version",
+            "batch-fetch-size", "blocking", "database.generation", "database.globally-quoted-identifiers", "dialect.storage-engine",
+            "log-session-metrics", "log.bind-param", "max-fetch-depth", "metadata-builder-contributor", "multitenant-schema-datasource",
+            "validation.enabled");
 
     /**
      * Hibernate ORM properties of a persistence unit, or groups of them, that have the {@code db-orm-*-<datasource>} option
@@ -452,12 +455,10 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
      * mode (see {@code AbstractJpaConnectionProviderFactory#isAutoFlushModeRequired}), and has a schema that Liquibase
      * manages with the naming of Keycloak. The entities of Keycloak are mapped to the catalog and the column types of that
      * schema, and Keycloak connects to its database when it starts. A persistence unit of an extension is free in all of
-     * them. A deprecated property is listed like the property that replaces it. A metadata builder contributor can set the
-     * naming strategies.
+     * them.
      */
     static final Set<String> HIBERNATE_ORM_PROPERTIES_OF_NAMED_UNITS_ONLY = Set.of(MULTITENANT, FLUSH_MODE, MAPPING_FILES,
             "schema-management", "physical-naming-strategy", "implicit-naming-strategy", "quote-identifiers.strategy",
-            "database.generation", "database.globally-quoted-identifiers", "metadata-builder-contributor",
             "database.default-catalog", "database.start-offline", "jdbc.timezone", "discriminator.ignore-explicit-for-joined",
             "mapping.boolean.preferred-jdbc-type", "mapping.duration.preferred-jdbc-type", "mapping.instant.preferred-jdbc-type",
             "mapping.uuid.preferred-jdbc-type", "mapping.timezone.default-storage", "mapping.id.optimizer.default");
@@ -526,7 +527,7 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
         }
     }
 
-    private static <T> PropertyMapper<T> hibernateOrmMapper(String key, Class<T> type, HibernateOrmProperty property) {
+    static <T> PropertyMapper<T> hibernateOrmMapper(String key, Class<T> type, HibernateOrmProperty property) {
         OptionBuilder<T> option = new OptionBuilder<>(key, type)
                 .category(OptionCategory.DATABASE)
                 .description("Sets the Quarkus Hibernate ORM property '%s'.".formatted(property.name()))

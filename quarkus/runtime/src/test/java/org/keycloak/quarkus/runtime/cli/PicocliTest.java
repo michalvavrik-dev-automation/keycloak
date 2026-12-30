@@ -376,15 +376,6 @@ public class PicocliTest extends AbstractConfigurationTest {
     }
 
     @Test
-    public void testOptionOfDeprecatedHibernateOrmPropertyIsDeprecated() {
-        putEnvVar("KC_DB_ORM_LOG_SESSION_METRICS", "true");
-        NonRunningPicocli nonRunningPicocli = pseudoLaunch("start-dev");
-        assertNoError(nonRunningPicocli);
-        assertThat(nonRunningPicocli.getOutString(), containsString("The following used options or option values are DEPRECATED"));
-        assertThat(nonRunningPicocli.getOutString(), containsString("db-orm-log-session-metrics: Quarkus deprecated the property 'quarkus.hibernate-orm.log-session-metrics'. Its documentation names the replacement."));
-    }
-
-    @Test
     public void testRawHibernateOrmPropertyIsSecondClassToItsOption() {
         // the raw property of the default unit and of a unit defined with db-jpa-packages-<datasource>
         setSystemProperty("quarkus.hibernate-orm.log.sql", "true", () -> {

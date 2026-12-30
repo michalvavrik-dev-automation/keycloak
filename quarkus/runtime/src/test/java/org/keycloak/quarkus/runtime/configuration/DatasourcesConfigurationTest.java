@@ -1368,18 +1368,16 @@ public class DatasourcesConfigurationTest extends AbstractConfigurationTest {
             assertNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option));
             assertNotNull(option, PropertyMappers.getMapper(NS_KEYCLOAK_PREFIX + option + "-my-store"));
         }
-        // deprecated properties are restricted like the properties that replace them. Checked by option key, because a key
-        // such as db-orm-database-generation-create-schemas also matches the option db-orm-database-generation-<datasource>.
+        // properties that Quarkus deprecated before the options existed. Checked by option key, because a key can also match the
+        // option of another property with a datasource name.
         Set<String> optionKeys = Stream.concat(PropertyMappers.getMappers().stream(), PropertyMappers.getWildcardMappers().stream())
                 .map(mapper -> mapper.getOption().getKey()).collect(Collectors.toSet());
-        for (String option : List.of("db-orm-blocking", "db-orm-multitenant-schema-datasource")) {
+        for (String option : List.of("db-orm-batch-fetch-size", "db-orm-blocking", "db-orm-database-generation",
+                "db-orm-database-generation-create-schemas", "db-orm-database-generation-halt-on-error", "db-orm-database-globally-quoted-identifiers",
+                "db-orm-dialect-storage-engine", "db-orm-log-session-metrics", "db-orm-log-bind-param", "db-orm-max-fetch-depth",
+                "db-orm-metadata-builder-contributor", "db-orm-multitenant-schema-datasource", "db-orm-validation-enabled")) {
             assertThat(optionKeys, not(hasItem(option)));
             assertThat(optionKeys, not(hasItem(option + "-<datasource>")));
-        }
-        for (String option : List.of("db-orm-database-generation", "db-orm-database-generation-create-schemas", "db-orm-database-generation-halt-on-error",
-                "db-orm-database-globally-quoted-identifiers", "db-orm-metadata-builder-contributor")) {
-            assertThat(optionKeys, not(hasItem(option)));
-            assertThat(optionKeys, hasItem(option + "-<datasource>"));
         }
         // the multi-tenancy strategy exists for the persistence units of named datasources only
         assertNull(PropertyMappers.getMapper("kc.db-orm-multitenant"));
@@ -1409,7 +1407,6 @@ public class DatasourcesConfigurationTest extends AbstractConfigurationTest {
         assertThat(mappers.stream().map(m -> m.getOption().getKey()).toList(), hasItem("db-orm-jdbc-statement-batch-size"));
         assertThat(mappers.stream().map(m -> m.getOption().getKey()).toList(), hasItem("db-orm-jdbc-statement-batch-size-<datasource>"));
         assertThat(mappers.stream().map(m -> m.getOption().getKey()).toList(), hasItem("db-orm-log-sql-<datasource>"));
-        assertTrue(mappers.stream().anyMatch(m -> m.getDeprecatedMetadata().isPresent()));
         for (PropertyMapper<?> mapper : mappers) {
             assertFalse(mapper.getOption().getKey(), mapper.getOption().isCli());
             assertTrue(mapper.getOption().getKey(), mapper.getOption().getDefaultValue().isEmpty());

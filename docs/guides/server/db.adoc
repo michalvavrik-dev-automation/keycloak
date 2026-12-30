@@ -781,7 +781,7 @@ The following properties have no `db-orm-` option.
 * `quarkus.hibernate-orm.log.queries-slower-than-ms`. Use `db-log-slow-queries-threshold` instead.
 * `quarkus.hibernate-orm.active`. Use `db-enabled-<datasource>` instead.
 * `quarkus.hibernate-orm.datasource`, `quarkus.hibernate-orm.dialect`, `quarkus.hibernate-orm.packages`, `quarkus.hibernate-orm.persistence-xml.ignore` and `quarkus.hibernate-orm.second-level-caching-enabled`. {project_name} sets them.
-* `quarkus.hibernate-orm.database.orm-compatibility.version`, `quarkus.hibernate-orm.dev-ui.allow-hql`, `quarkus.hibernate-orm.enabled`, `quarkus.hibernate-orm.jdbc.enabled`, `quarkus.hibernate-orm.reactive.enabled`, `quarkus.hibernate-orm.sql-load-script`, `quarkus.hibernate-orm.validate-in-dev-mode` and the deprecated `quarkus.hibernate-orm.blocking` and `quarkus.hibernate-orm.multitenant-schema-datasource`. {project_name} does not support them.
+* `quarkus.hibernate-orm.database.orm-compatibility.version`, `quarkus.hibernate-orm.dev-ui.allow-hql`, `quarkus.hibernate-orm.enabled`, `quarkus.hibernate-orm.jdbc.enabled`, `quarkus.hibernate-orm.reactive.enabled`, `quarkus.hibernate-orm.sql-load-script`, `quarkus.hibernate-orm.validate-in-dev-mode` and deprecated properties such as `quarkus.hibernate-orm.database.generation`. {project_name} does not support them.
 * Properties without a fixed name, such as `quarkus.hibernate-orm.unsupported-properties."<property>"`.
 Set them with raw Quarkus properties as described in <@links.server id="configuration"/>, which is unsupported.
 For the persistence unit of an additional datasource, quote the name of the datasource, for example `quarkus.hibernate-orm."user-store".unsupported-properties."hibernate.order_inserts"=true`.
@@ -795,7 +795,6 @@ Their options exist for the persistence units of additional datasources only.
 * `quarkus.hibernate-orm.physical-naming-strategy`, `quarkus.hibernate-orm.implicit-naming-strategy` and `quarkus.hibernate-orm.quote-identifiers.strategy`.
 * `quarkus.hibernate-orm.database.default-catalog`, `quarkus.hibernate-orm.database.start-offline`, `quarkus.hibernate-orm.jdbc.timezone` and `quarkus.hibernate-orm.discriminator.ignore-explicit-for-joined`.
 * `+quarkus.hibernate-orm.mapping.*+`, except `quarkus.hibernate-orm.mapping.format.global`.
-* The deprecated `quarkus.hibernate-orm.database.generation`, `+quarkus.hibernate-orm.database.generation.*+`, `quarkus.hibernate-orm.database.globally-quoted-identifiers` and `quarkus.hibernate-orm.metadata-builder-contributor`.
 
 The options cannot be set on the command line, and the <@links.server id="all-config"/> guide does not list them.
 Set them in the `conf/keycloak.conf` file or as environment variables, for example `KC_DB_ORM_QUERY_QUERY_PLAN_CACHE_MAX_SIZE=512`.
