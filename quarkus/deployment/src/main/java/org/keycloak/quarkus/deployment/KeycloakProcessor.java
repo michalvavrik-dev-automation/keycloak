@@ -238,7 +238,7 @@ class KeycloakProcessor {
     private static final List<DotName> JPA_MODEL_CLASS_REFERENCE_ANNOTATIONS = List.of(
             DotName.createSimple(IdClass.class), DotName.createSimple(EntityListeners.class));
     // class hierarchy members the Hibernate ORM extension does not collect as JPA model classes
-    private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
+    private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
     private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
@@ -862,7 +862,7 @@ class KeycloakProcessor {
             }
             for (DotName memberName : members) {
                 String name = memberName.toString();
-                if (IGNORED_MODEL_HIERARCHY_PREFIXES.stream().anyMatch(name::startsWith)) {
+                if (IGNORED_MODEL_HIERARCHY_PREFIXES.stream().anyMatch(name::startsWith) || isJdkClass(name)) {
                     continue;
                 }
                 ClassInfo member = computingIndex.getClassByName(memberName);
@@ -875,6 +875,11 @@ class KeycloakProcessor {
                 }
                 assignHierarchy(member, units, memberAssignedByQuarkus);
             }
+        }
+
+        // Quarkus copies an assigned class into the server, where the copy would hide the class of the JDK
+        private static boolean isJdkClass(String className) {
+            return ClassLoader.getPlatformClassLoader().getResource(className.replace('.', '/') + ".class") != null;
         }
 
         private void assign(String className, Set<String> units) {

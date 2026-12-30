@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import javax.security.auth.Destroyable;
 
 import jakarta.persistence.Convert;
 import jakarta.persistence.Converter;
@@ -99,8 +100,9 @@ public class PersistenceUnitAssignmentTest {
         String b;
     }
 
+    // the JDK interface is outside the java.* packages
     @Entity
-    static class InterfaceEntity implements EntityInterface {
+    static class InterfaceEntity implements EntityInterface, Destroyable {
         @Id
         String id;
     }
@@ -116,11 +118,12 @@ public class PersistenceUnitAssignmentTest {
     @BeforeAll
     static void index() throws IOException {
         plainIndex = Index.of(INDEXED);
-        Class<?>[] all = new Class<?>[INDEXED.length + 3];
+        Class<?>[] all = new Class<?>[INDEXED.length + 4];
         System.arraycopy(INDEXED, 0, all, 0, INDEXED.length);
         all[INDEXED.length] = ModelInterface.class;
         all[INDEXED.length + 1] = OtherInterface.class;
         all[INDEXED.length + 2] = EntityInterface.class;
+        all[INDEXED.length + 3] = Destroyable.class;
         computingIndex = Index.of(all);
     }
 
@@ -139,7 +142,7 @@ public class PersistenceUnitAssignmentTest {
         for (Class<?> clazz : INDEXED) {
             assertEquals(Set.of(DEFAULT), assignments.get(name(clazz)), clazz.getName());
         }
-        // the class hierarchy of unclaimed classes is assigned with them, java.* types excluded
+        // the class hierarchy of unclaimed classes is assigned with them, types of the JDK excluded
         assertEquals(Set.of(DEFAULT), assignments.get(name(OtherInterface.class)));
         assertEquals(Set.of(DEFAULT), assignments.get(name(ModelInterface.class)));
         assertEquals(Set.of(DEFAULT), assignments.get(name(EntityInterface.class)));
