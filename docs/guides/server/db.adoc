@@ -887,8 +887,11 @@ In a scheduled task or a thread of your extension, activate the request context 
 Otherwise, Hibernate ORM fails with the error `SessionFactory configured for multi-tenancy, but no tenant identifier specified`.
 
 With the `database` strategy, the tenant identifiers are the names of additional datasources, which you configure like any other datasource, for example with `db-kind-tenant1` and `db-url-full-tenant1`.
-The persistence unit takes its dialect from the `db-kind-<datasource>` option of its own datasource and does not connect to that datasource.
-Disable it with `db-enabled-<datasource>=false`, otherwise the readiness health check includes it.
+The persistence unit takes its dialect from the `db-kind-<datasource>` option of its own datasource.
+It uses the connections of that datasource only for a tenant identifier that is the name of the datasource.
+If no tenant has that name, disable the datasource with `db-enabled-<datasource>=false`.
+Otherwise the readiness health check reports the server as not ready while the database of the datasource is unreachable.
+With the `schema` and `discriminator` strategies, the persistence unit uses the connections of its own datasource, so keep the datasource enabled.
 
 === Configuration via environment variables
 If you do not want to configure the datasource via CLI or `keycloak.conf` properties, you can use the environment variables.

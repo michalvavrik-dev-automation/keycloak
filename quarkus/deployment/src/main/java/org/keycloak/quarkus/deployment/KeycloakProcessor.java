@@ -1088,8 +1088,8 @@ class KeycloakProcessor {
             factory.setUnitName(unitName);
             factory.setDataSourceName(unitName);
             // the tenants of a DATABASE multi-tenant unit are datasources of their own, resolved by the TenantResolver of
-            // the extension. Quarkus derives the dialect from the datasource of the unit but never connects to it, so the
-            // unit must work when that datasource is disabled (db-enabled-<datasource>=false).
+            // the extension. Quarkus derives the dialect from the datasource of the unit and connects to it only for a
+            // tenant of that name, so the unit must work when that datasource is disabled (db-enabled-<datasource>=false).
             factory.setDataSourceRequired(getMultiTenancyStrategy(unit.getValue()) != MultiTenancyStrategy.DATABASE);
             factories.get(spi).get(JpaConnectionProvider.class).put(unitName, NamedJpaConnectionProviderFactory.class);
             preConfiguredProviders.put(unitName, factory);
