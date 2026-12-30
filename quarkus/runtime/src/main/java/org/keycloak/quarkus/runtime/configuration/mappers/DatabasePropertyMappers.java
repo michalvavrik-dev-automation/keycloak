@@ -683,13 +683,13 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
      * SmallRye Config reads all properties of a persistence unit with the name of the unit either quoted or unquoted,
      * whichever form the first property name it finds has. Keycloak sets the quoted properties of the persistence unit
      * that {@code db-jpa-packages-<datasource>} defines. An unquoted Quarkus property of that unit would therefore be
-     * ignored silently, or would hide the properties that Keycloak sets.
+     * ignored silently, or would hide the properties that Keycloak sets. No persistence unit has the name of a Hibernate
+     * ORM property here, because {@link #validateNamesOfPersistenceUnits} runs first.
      */
     private static void validateQuarkusPropertiesOfPersistenceUnits() {
         Set<String> unquoted = new TreeSet<>();
         for (String name : Configuration.getPropertyNames()) {
-            if (!name.startsWith(QUARKUS_HIBERNATE_ORM_PREFIX) || isNamedPersistenceUnitProperty(name)
-                    || HibernateOrmProperties.getProperties().containsKey(name)) {
+            if (!name.startsWith(QUARKUS_HIBERNATE_ORM_PREFIX) || isNamedPersistenceUnitProperty(name)) {
                 continue;
             }
             int unitEnd = name.indexOf('.', QUARKUS_HIBERNATE_ORM_PREFIX.length());
