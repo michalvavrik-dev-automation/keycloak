@@ -178,7 +178,7 @@ public class DatabaseOptions {
             .category(OptionCategory.DATABASE_DATASOURCES)
             .description("Used for named <datasource>. Comma-separated list of the packages of the JPA entities that the "
                     + "persistence unit of the datasource manages. Setting it defines the persistence unit, which has the name of "
-                    + "the datasource. The database options of the datasource, such as 'db-dialect-<datasource>', apply to it.")
+                    + "the datasource. The database options of the datasource, such as 'db-schema-<datasource>', apply to it.")
             .buildTime(true)
             .build();
 
