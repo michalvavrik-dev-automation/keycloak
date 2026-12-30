@@ -1,6 +1,8 @@
 package org.keycloak.quarkus.deployment;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -13,14 +15,16 @@ import java.util.UUID;
 
 import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
 import jakarta.persistence.Transient;
 
 import org.jboss.jandex.Index;
+import org.jboss.jandex.Indexer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Type;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Tests {@link KeycloakProcessor#checkDefaultUnitConverters}.
  */
 public class AutoApplyConverterTest {
+
+    // The converters and the entity have no JPA class annotation, because the @QuarkusTest classes of this module take every
+    // class of the test sources as a class of the server. The index adds the annotation of the converters.
 
     enum Status {
         ACTIVE
@@ -39,16 +46,12 @@ public class AutoApplyConverterTest {
     }
 
     // stands for an entity of Keycloak
-    @Entity
     static class KeycloakEntity {
         static final Duration TIMEOUT = Duration.ZERO;
-        @Id
         String id;
         boolean enabled;
         Integer count;
-        @ElementCollection
         Set<Instant> timestamps;
-        @ElementCollection
         Map<Long, Status> statuses;
         @Transient
         UUID cached;
@@ -67,59 +70,45 @@ public class AutoApplyConverterTest {
         }
     }
 
-    @Converter(autoApply = true)
     static class BooleanConverter extends Base<Boolean, String> {
     }
 
-    @Converter(autoApply = true)
     static class NumberConverter extends Base<Number, String> {
     }
 
-    @Converter(autoApply = true)
     static class ComparableConverter extends Base<Comparable<?>, String> {
     }
 
-    @Converter(autoApply = true)
     static class AnyConverter<T> extends Base<T, String> {
     }
 
-    @Converter(autoApply = true)
     static class InstantConverter extends Base<Instant, String> {
     }
 
-    @Converter(autoApply = true)
     static class LongConverter extends Base<Long, String> {
     }
 
-    @Converter(autoApply = true)
     static class StatusConverter extends Base<Status, String> {
     }
 
-    @Converter(autoApply = true)
     static class MoneyConverter extends Base<Money, String> {
     }
 
-    @Converter(autoApply = true)
     static class SetConverter extends Base<Set<Instant>, String> {
     }
 
-    @Converter(autoApply = true)
     static class DurationConverter extends Base<Duration, String> {
     }
 
-    @Converter(autoApply = true)
     static class UuidConverter extends Base<UUID, String> {
     }
 
-    @Converter(autoApply = true)
     static class LocaleConverter extends Base<Locale, String> {
     }
 
-    @Converter
     static class ExplicitConverter extends Base<Boolean, String> {
     }
 
-    @Converter(autoApply = true)
     abstract static class AbstractConverter extends Base<Boolean, String> {
     }
 
@@ -131,10 +120,31 @@ public class AutoApplyConverterTest {
 
     @BeforeAll
     static void index() throws IOException {
+        Indexer indexer = new Indexer();
         // Integer stands for the classes that the computing index resolves beyond the classes of the providers
-        index = Index.of(KeycloakEntity.class, Base.class, BooleanConverter.class, NumberConverter.class, ComparableConverter.class, AnyConverter.class,
+        for (Class<?> type : List.of(KeycloakEntity.class, Base.class, AttributeConverter.class, Integer.class)) {
+            indexer.indexClass(type);
+        }
+        for (Class<?> converter : List.of(BooleanConverter.class, NumberConverter.class, ComparableConverter.class, AnyConverter.class,
                 InstantConverter.class, LongConverter.class, StatusConverter.class, MoneyConverter.class, SetConverter.class, DurationConverter.class,
-                UuidConverter.class, LocaleConverter.class, ExplicitConverter.class, AbstractConverter.class, AttributeConverter.class, Integer.class);
+                UuidConverter.class, LocaleConverter.class, AbstractConverter.class)) {
+            indexConverter(indexer, converter, true);
+        }
+        indexConverter(indexer, ExplicitConverter.class, false);
+        index = indexer.complete();
+    }
+
+    private static void indexConverter(Indexer indexer, Class<?> converter, boolean autoApply) throws IOException {
+        ClassWriter writer = new ClassWriter(0);
+        try (InputStream classFile = converter.getResourceAsStream("/" + converter.getName().replace('.', '/') + ".class")) {
+            new ClassReader(classFile).accept(writer, 0);
+        }
+        AnnotationVisitor annotation = writer.visitAnnotation(Type.getDescriptor(Converter.class), true);
+        if (autoApply) {
+            annotation.visit("autoApply", true);
+        }
+        annotation.visitEnd();
+        indexer.index(new ByteArrayInputStream(writer.toByteArray()));
     }
 
     /**
