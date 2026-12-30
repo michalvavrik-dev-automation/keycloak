@@ -55,12 +55,14 @@ public class ConfigDefinedPersistenceUnitDistTest {
     // a start that rebuilds the server image if the build time options changed
     private static final String[] START_AUTO_BUILD = concat(concat(new String[] { "start" }, BUILD_OPTIONS), START_OPTIONS);
     private static final String[] RUNTIME_OPTIONS = { "--db-debug-jpql-my-store=true", "--db-log-slow-queries-threshold-my-store=1234", "--db-schema-my-store=PUBLIC" };
+    // Quarkus logs it when it builds the server, for model classes that no persistence unit manages
+    private static final String UNASSIGNED_MODEL_CLASSES_WARNING = "Could not find a suitable persistence unit for model classes/packages";
 
     @Test
     void persistenceUnitConfiguredThroughOptions(KeycloakRunner runner) {
         // the runtime options are ignored at build time
         CLIResult result = runner.run(concat(BUILD, RUNTIME_OPTIONS));
-        result.assertBuild();
+        assertBuilt(result);
         result.assertMessage("kc.db-debug-jpql-my-store");
         result.assertMessage("will be ignored during build time");
 
@@ -108,7 +110,7 @@ public class ConfigDefinedPersistenceUnitDistTest {
                     // Keycloak does not support the second-level cache, and the server does not include its JCache implementation
                     + "quarkus.hibernate-orm.\"my-store\".second-level-caching-enabled=true\n"
                     + "quarkus.hibernate-orm.jdbc.statement-batch-size=33\n", StandardCharsets.UTF_8); // the default unit
-            runner.run(BUILD).assertBuild();
+            assertBuilt(runner.run(BUILD));
 
             CLIResult result = runner.run(START);
             result.assertStarted();
@@ -136,17 +138,16 @@ public class ConfigDefinedPersistenceUnitDistTest {
             assertEquals("1234", settings(UNIT).get("hibernate.log_slow_query"));
             runner.stop();
 
-            // combined with the Keycloak options of the datasource, which use the quoted form, the unquoted form is ignored
+            // Keycloak sets the properties of the unit with the quoted name, and Quarkus reads a unit in one form only
             Files.writeString(quarkusProperties, "quarkus.hibernate-orm.my-store.jdbc.statement-batch-size=42\n"
                     + "quarkus.hibernate-orm.my-store.log.sql=true\n", StandardCharsets.UTF_8);
-            runner.run(BUILD).assertBuild();
-            result = runner.run(START);
-            result.assertStarted();
-            assertUnitDefined(result);
-            settings = settings(UNIT);
-            assertNull(settings.get("hibernate.jdbc.batch_size"), settings.toString());
-            assertNull(settings.get("hibernate.show_sql"), settings.toString());
-            runner.stop();
+            for (String[] command : List.of(BUILD, START)) {
+                result = runner.run(command);
+                result.assertError("The property 'quarkus.hibernate-orm.my-store.jdbc.statement-batch-size' does not quote the name of the persistence unit 'my-store'. "
+                        + "Use 'quarkus.hibernate-orm.\"my-store\".jdbc.statement-batch-size' instead.");
+                result.assertError("The property 'quarkus.hibernate-orm.my-store.log.sql' does not quote the name of the persistence unit 'my-store'. "
+                        + "Use 'quarkus.hibernate-orm.\"my-store\".log.sql' instead.");
+            }
         } finally {
             Files.deleteIfExists(quarkusProperties);
         }
@@ -162,7 +163,7 @@ public class ConfigDefinedPersistenceUnitDistTest {
         result.assertNoMessageGiven("--db-schema", "db-orm-");
 
         // the properties generated into the server jar
-        runner.run(BUILD).assertBuild();
+        assertBuilt(runner.run(BUILD));
         Map<String, String> recorded = generatedHibernateOrmProperties(dist.getDistRootPath());
         assertEquals("build-time,unit,integer", recorded.get("quarkus.hibernate-orm.query.query-plan-cache-max-size"));
         assertEquals("run-time,unit,boolean", recorded.get("quarkus.hibernate-orm.log.sql"));
@@ -181,6 +182,7 @@ public class ConfigDefinedPersistenceUnitDistTest {
             // a build time option set after the build triggers a rebuild on start
             result = runner.run(START_AUTO_BUILD);
             result.assertMessage("Changes detected in configuration. Updating the server image.");
+            result.assertNoStartupMessage(UNASSIGNED_MODEL_CLASSES_WARNING);
             result.assertStarted();
             assertUnitDefined(result);
             assertEquals("512", settings("default").get("hibernate.query.plan_cache_max_size"));
@@ -230,7 +232,7 @@ public class ConfigDefinedPersistenceUnitDistTest {
 
     @Test
     void schemaManagementOfPersistenceUnit(KeycloakRunner runner) {
-        runner.run(BUILD).assertBuild();
+        assertBuilt(runner.run(BUILD));
         // the datasource without the script of START_OPTIONS that creates the table of the entity
         String[] start = { "start", "--optimized", "--http-enabled=true", "--hostname-strict=false",
                 "--db-url-full-my-store=jdbc:h2:mem:my-store;DB_CLOSE_DELAY=-1", "--db-username-my-store=sa", "--db-password-my-store=sa" };
@@ -261,13 +263,13 @@ public class ConfigDefinedPersistenceUnitDistTest {
     void persistenceUnitMustNotBeNamedAfterAProvider(KeycloakRunner runner) {
         // jpa is the id of several providers, which the persistence unit of that name would replace
         CLIResult result = runner.run("build", "--db=dev-file", "--db-kind-jpa=dev-mem", "--db-jpa-packages-jpa=com.acme.provider.configunit");
-        result.assertError("The persistence unit 'jpa' cannot use this name, which is the name of a provider or of another persistence unit. "
-                + "Rename the persistence unit, or the datasource that defines it.");
+        result.assertError("The persistence unit of the datasource 'jpa' has the name of the datasource, and 'jpa' is already the ID of a provider "
+                + "or the name of another persistence unit. Rename the datasource.");
 
         // Keycloak registers the flat-classpath theme resource provider after it has loaded the other providers
         result = runner.run("build", "--db=dev-file", "--db-kind-flat-classpath=dev-mem", "--db-jpa-packages-flat-classpath=com.acme.provider.configunit");
-        result.assertError("The persistence unit 'flat-classpath' cannot use this name, which is the name of a provider or of another persistence unit. "
-                + "Rename the persistence unit, or the datasource that defines it.");
+        result.assertError("The persistence unit of the datasource 'flat-classpath' has the name of the datasource, and 'flat-classpath' is already the ID of a provider "
+                + "or the name of another persistence unit. Rename the datasource.");
     }
 
     @Test
@@ -275,6 +277,18 @@ public class ConfigDefinedPersistenceUnitDistTest {
         CLIResult result = runner.run("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-jpa-packages-my-store=com.acme.provider.configunit,org.keycloak.models.jpa");
         result.assertError("The package 'org.keycloak.models.jpa' of the persistence unit 'my-store' overlaps with the package 'org.keycloak.models.jpa.entities' of the default persistence unit, "
                 + "whose entities belong to the default persistence unit only. Set the 'kc.db-jpa-packages-my-store' option to the packages of the entities of your extension.");
+    }
+
+    @Test
+    void persistenceUnitWithoutEntityIsReported(KeycloakRunner runner) {
+        String warning = "The persistence unit 'my-store' has no entity";
+        runner.run(BUILD).assertNoMessageGiven("Server configuration updated and persisted", warning);
+
+        // a mistyped package
+        CLIResult result = runner.run("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-jpa-packages-my-store=com.acme.provider.configunits");
+        result.assertBuild();
+        result.assertMessage(warning + ", because no class in the packages 'com.acme.provider.configunits' has the @Entity annotation. "
+                + "Check the 'kc.db-jpa-packages-my-store' option. Entities outside these packages belong to the default persistence unit.");
     }
 
     @Test
@@ -310,9 +324,12 @@ public class ConfigDefinedPersistenceUnitDistTest {
         }
     }
 
+    private static void assertBuilt(CLIResult result) {
+        result.assertNoMessageGiven("Server configuration updated and persisted", UNASSIGNED_MODEL_CLASSES_WARNING);
+    }
+
     private static void assertUnitDefined(CLIResult result) {
         // the server is still running (manual stop mode), so only startup output assertions are available
-        result.assertNoStartupMessage("Could not find a suitable persistence unit for model classes/packages");
         result.assertNoStartupMessage("Datasource 'my-store' is not active");
         Map<String, PersistenceUnitInfo> units = PersistenceUnitInfo.parse(result.getOutput());
         assertNotNull(units.get(UNIT), "'" + UNIT + "' PU info block should be present");

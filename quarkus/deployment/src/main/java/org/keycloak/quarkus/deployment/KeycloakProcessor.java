@@ -24,10 +24,12 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -43,6 +45,7 @@ import java.util.function.Predicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.logging.Handler;
+import java.util.stream.Collectors;
 
 import jakarta.inject.Singleton;
 import jakarta.persistence.Converter;
@@ -227,6 +230,7 @@ class KeycloakProcessor {
     private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
+    private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
     private static final Map<String, Function<ScriptProviderMetadata, ProviderFactory>> DEPLOYEABLE_SCRIPT_PROVIDERS = new HashMap<>();
@@ -423,7 +427,9 @@ class KeycloakProcessor {
     @Consume(CheckJdbcBuildStep.class)
     @Consume(CheckMultipleDatasourcesBuildStep.class)
     @Produce(ValidatePersistenceUnitsBuildItem.class)
-    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig) {
+    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig, CombinedIndexBuildItem indexBuildItem) {
+        warnAboutPersistenceXmlFiles();
+
         if (Database.Vendor.TIDB.isOfKind(Configuration.getConfigValue(DB).getValue())) {
             if (!Profile.isFeatureEnabled(Profile.Feature.DB_TIDB)){
                 throw new RuntimeException("The feature TiDB is not enabled");
@@ -439,6 +445,26 @@ class KeycloakProcessor {
 
         if (!notSetPersistenceUnitsDBKinds.isEmpty()) {
             throwConfigError("Detected additional named datasources without a DB kind set, please specify: %s".formatted(String.join(",", notSetPersistenceUnitsDBKinds)));
+        }
+
+        checkPersistenceUnitsHaveEntities(indexBuildItem.getIndex(),
+                getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured)).forEach(logger::warn);
+    }
+
+    /**
+     * Keycloak no longer defines persistence units from {@code META-INF/persistence.xml} files, and Quarkus ignores the
+     * files, see {@code quarkus.hibernate-orm.persistence-xml.ignore}.
+     */
+    private static void warnAboutPersistenceXmlFiles() {
+        try {
+            for (URL persistenceXml : Collections.list(Thread.currentThread().getContextClassLoader().getResources(PERSISTENCE_XML))) {
+                logger.warnf("Keycloak ignores the file %1$s, because persistence units in persistence.xml files are no longer supported. "
+                        + "Define the persistence unit of the extension with the '%2$s' option, and replace the properties of the file with the '%3$s' options. "
+                        + "Entities outside the packages of the '%2$s' option belong to the default persistence unit.",
+                        persistenceXml, DatabaseOptions.DB_JPA_PACKAGES.getKey(), DatabaseOptions.DB_ORM_PREFIX + "*-<datasource>");
+            }
+        } catch (IOException e) {
+            logger.warn("Failed to scan for persistence.xml files", e);
         }
     }
 
@@ -501,6 +527,33 @@ class KeycloakProcessor {
     }
 
     /**
+     * A persistence unit that {@code db-jpa-packages-<datasource>} defines has no entity when its packages contain none,
+     * for example because a package is mistyped. The entities of the extension then belong to the default persistence
+     * unit. A persistence unit with a mapping file is not checked, because the file can map classes without annotations.
+     *
+     * @param configuredUnits see {@link #getConfiguredPersistenceUnits}
+     * @return a warning for every persistence unit without entity
+     */
+    static List<String> checkPersistenceUnitsHaveEntities(IndexView index, Map<String, HibernateOrmConfigPersistenceUnit> configuredUnits) {
+        List<String> entities = index.getAnnotations(JPA_ENTITY).stream()
+                .filter(instance -> instance.target().kind() == AnnotationTarget.Kind.CLASS)
+                .map(instance -> instance.target().asClass().name().toString()).toList();
+        List<String> warnings = new ArrayList<>();
+        configuredUnits.forEach((unitName, unit) -> {
+            Set<String> packages = getPackages(unit);
+            if (unit.mappingFiles().orElse(Set.of()).stream().anyMatch(file -> !DatabasePropertyMappers.NO_MAPPING_FILE.equals(file))
+                    || entities.stream().anyMatch(entity -> packages.stream().anyMatch(pkg -> entity.startsWith(pkg + ".")))) {
+                return;
+            }
+            warnings.add(("The persistence unit '%s' has no entity, because no class in the packages '%s' has the @Entity annotation. "
+                    + "Check the '%s' option. Entities outside these packages belong to the default persistence unit.")
+                    .formatted(unitName, String.join(",", packages),
+                            PropertyMappers.getWildcardPropertyMapper(DatabaseOptions.DB_JPA_PACKAGES).orElseThrow().getFrom(unitName)));
+        });
+        return warnings;
+    }
+
+    /**
      * Quarkus assigns a class that a {@code META-INF/orm.xml} file maps to the default persistence unit, and to every
      * persistence unit whose packages contain the class. Only the default persistence unit uses the mapping.
      *
@@ -560,13 +613,13 @@ class KeycloakProcessor {
     }
 
     /**
-     * Try to find if DB kind is specified for the descriptor name.
+     * Try to find if DB kind is specified for the datasource.
      * <p>
      * Check it in order:
      * <ol>
-     * <li> {@code db-kind-<descriptorName}
-     * <li> {@code quarkus.datasource."<descriptorName>".db-kind}
-     * <li> {@code quarkus.datasource.<descriptorName>.db-kind}
+     * <li> {@code db-kind-<datasourceName>}
+     * <li> {@code quarkus.datasource."<datasourceName>".db-kind}
+     * <li> {@code quarkus.datasource.<datasourceName>.db-kind}
      * </ol>
      */
     private boolean missingDbKind(String datasourceName) {
@@ -850,8 +903,8 @@ class KeycloakProcessor {
     @Consume(CryptoProviderInitBuildItem.class)
     @Produce(KeycloakSessionFactoryPreInitBuildItem.class)
     SyntheticBeanBuildItem configureKeycloakSessionFactory(KeycloakRecorder recorder, HibernateOrmConfig hibernateOrmConfig) {
-        Map<Spi, Map<Class<? extends Provider>, Map<String, Class<? extends ProviderFactory>>>> factories = new HashMap<>();
-        Map<Class<? extends Provider>, String> defaultProviders = new HashMap<>();
+        Map<Spi, Map<Class<? extends Provider>, Map<String, Class<? extends ProviderFactory>>>> factories = new LinkedHashMap<>();
+        Map<Class<? extends Provider>, String> defaultProviders = new LinkedHashMap<>();
         Map<String, ProviderFactory> preConfiguredProviders = new HashMap<>();
 
         Map<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> loadedFactories = loadFactories(preConfiguredProviders);
@@ -869,7 +922,7 @@ class KeycloakProcessor {
             for (Entry<Class<? extends Provider>, Map<String, ProviderFactory>> value : entry.getValue().entrySet()) {
                 for (ProviderFactory factory : value.getValue().values()) {
                     factories.computeIfAbsent(spi,
-                            key -> new HashMap<>())
+                            key -> new LinkedHashMap<>())
                             .computeIfAbsent(spi.getProviderClass(), aClass -> new HashMap<>()).put(factory.getId(),factory.getClass());
                 }
             }
@@ -913,7 +966,7 @@ class KeycloakProcessor {
 
             if (resources.hasMoreElements()) {
                 // make sure theme resources are loaded using a flat classpath. if no resources are available the provider is not registered
-                factories.computeIfAbsent(spi, key -> new HashMap<>()).computeIfAbsent(spi.getProviderClass(), aClass -> new HashMap<>()).put(FlatClasspathThemeResourceProviderFactory.ID, FlatClasspathThemeResourceProviderFactory.class);
+                factories.computeIfAbsent(spi, key -> new LinkedHashMap<>()).computeIfAbsent(spi.getProviderClass(), aClass -> new HashMap<>()).put(FlatClasspathThemeResourceProviderFactory.ID, FlatClasspathThemeResourceProviderFactory.class);
             }
         } catch (IOException e) {
             throw new RuntimeException("Failed to install default theme resource provider", e);
@@ -947,8 +1000,8 @@ class KeycloakProcessor {
      */
     static Optional<String> checkPersistenceUnitName(String unitName, Set<String> providerIds, Map<String, ProviderFactory> preConfiguredProviders) {
         if (providerIds.contains(unitName) || preConfiguredProviders.containsKey(unitName)) {
-            return Optional.of(("The persistence unit '%s' cannot use this name, which is the name of a provider or of another persistence unit. "
-                    + "Rename the persistence unit, or the datasource that defines it.").formatted(unitName));
+            return Optional.of(("The persistence unit of the datasource '%1$s' has the name of the datasource, and '%1$s' is already the ID of a provider "
+                    + "or the name of another persistence unit. Rename the datasource.").formatted(unitName));
         }
         return Optional.empty();
     }
@@ -972,8 +1025,15 @@ class KeycloakProcessor {
         Properties properties = Picocli.getNonPersistedBuildTimeOptions();
 
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
-            properties.store(outputStream, " Auto-generated, DO NOT change this file");
-            resources.produce(new GeneratedResourceBuildItem(PersistedConfigSource.PERSISTED_PROPERTIES, outputStream.toByteArray()));
+            // Properties#store writes a timestamp comment and does not guarantee the order of the entries, which makes
+            // the build output differ between runs with identical inputs. Properties is still used to get the escaping
+            // right, but the comments are dropped and the entries sorted before they are written out.
+            properties.store(outputStream, null);
+            String content = Arrays.stream(outputStream.toString(StandardCharsets.ISO_8859_1).split("\\R"))
+                    .filter(line -> !line.startsWith("#"))
+                    .sorted()
+                    .collect(Collectors.joining("\n", "# Auto-generated, DO NOT change this file\n", "\n"));
+            resources.produce(new GeneratedResourceBuildItem(PersistedConfigSource.PERSISTED_PROPERTIES, content.getBytes(StandardCharsets.ISO_8859_1)));
         } catch (Exception cause) {
             throw new RuntimeException("Failed to persist configuration", cause);
         }
@@ -1158,10 +1218,10 @@ class KeycloakProcessor {
             Map<String, ProviderFactory> preConfiguredProviders) {
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
         ProviderManager pm = getProviderManager(classLoader);
-        Map<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> factories = new HashMap<>();
+        Map<Spi, Map<Class<? extends Provider>, Map<String, ProviderFactory>>> factories = new LinkedHashMap<>();
 
         for (Spi spi : pm.loadSpis()) {
-            Map<Class<? extends Provider>, Map<String, ProviderFactory>> providers = new HashMap<>();
+            Map<Class<? extends Provider>, Map<String, ProviderFactory>> providers = new LinkedHashMap<>();
             List<ProviderFactory> loadedFactories = new ArrayList<>();
             String provider = Config.getProvider(spi.getName());
 
