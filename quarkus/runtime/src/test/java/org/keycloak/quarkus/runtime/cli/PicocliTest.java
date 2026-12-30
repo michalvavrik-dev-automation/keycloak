@@ -480,7 +480,8 @@ public class PicocliTest extends AbstractConfigurationTest {
         // names that only resemble the name of a property
         onAfter();
         nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-logs=dev-mem", "--db-jpa-packages-logs=org.example.logs",
-                "--db-kind-my-query=dev-mem", "--db-jpa-packages-my-query=org.example.query");
+                "--db-kind-my-query=dev-mem", "--db-jpa-packages-my-query=org.example.query",
+                "--db-kind-Query=dev-mem", "--db-jpa-packages-Query=org.example.upper");
         assertNoError(nonRunningPicocli);
 
         // datasources without persistence unit
