@@ -376,7 +376,8 @@ public final class DatabasePropertyMappers implements PropertyMapperGrouping {
                 .build());
         // Quarkus keeps a persistence unit with entities active when its datasource is inactive, and the start fails.
         // The inactive persistence unit is skipped by NamedJpaConnectionProviderFactory instead. A DATABASE multi-tenant
-        // persistence unit does not connect to its own datasource, and works with the datasource disabled.
+        // persistence unit connects to its own datasource only for a tenant of that name, and works with the datasource
+        // disabled.
         result.add(fromOption(DatabaseOptions.DB_ENABLED_DATASOURCE)
                 .to("quarkus.hibernate-orm.\"<datasource>\".active")
                 .wildcardMapFrom(DatabaseOptions.DB_ENABLED_DATASOURCE, (datasource, value, context) ->
