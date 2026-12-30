@@ -60,7 +60,8 @@ public class CustomJpaEntityProviderDistTest {
     private static final String NEW_USER_STORE_PACKAGES = "--db-jpa-packages-new-user-store=" + ENTITY_PACKAGE + ".user,org.keycloak.acme.test";
     private static final String EXPLICIT_CUSTOM_STORE_PACKAGES = "--db-jpa-packages-explicit-custom-store=" + ENTITY_PACKAGE + ".custom";
     private static final String CLIENT_STORE_PACKAGES = "--db-jpa-packages-client-store=" + ENTITY_PACKAGE + ".client";
-    private static final String MULTIPLE_DATASOURCES_MSG = "Multiple datasources are specified: explicit-custom-store, <default>, client-store, new-user-store";
+    private static final String MULTIPLE_DATASOURCES_PREFIX = "Multiple datasources are specified: ";
+    private static final String MULTIPLE_DATASOURCES_MSG = MULTIPLE_DATASOURCES_PREFIX + "explicit-custom-store, <default>, client-store, new-user-store";
 
     @Test
     @BeforeStartDistribution(SetClientStoreDbKindWithQuarkusProperty.class)
@@ -97,8 +98,9 @@ public class CustomJpaEntityProviderDistTest {
     @Test
     @Launch({ "start-dev", "--db=dev-file", NEW_USER_STORE_PACKAGES, EXPLICIT_CUSTOM_STORE_PACKAGES, CLIENT_STORE_PACKAGES })
     void notSpecifiedDbKind(CLIResult cliResult) {
-        // it is printed at build time and the check done at runtime
-        cliResult.assertNoMessage(MULTIPLE_DATASOURCES_MSG);
+        // the build logs the datasources that have a DB kind before it fails, and here only the default datasource
+        // has one
+        cliResult.assertNoMessage(MULTIPLE_DATASOURCES_PREFIX);
         cliResult.assertError("Detected additional named datasources without a DB kind set, please specify: kc.db-kind-client-store,kc.db-kind-explicit-custom-store,kc.db-kind-new-user-store");
     }
 
