@@ -414,7 +414,7 @@ public class PicocliTest extends AbstractConfigurationTest {
         Path conf = Paths.get("src/test/resources/");
         Path tmp = Paths.get("target/home-tmp-hibernate-orm-unquoted");
         FileUtils.copyDirectory(conf.toFile(), tmp.toFile());
-        // quarkus.hibernate-orm.log.sql is a property of the default persistence unit, not of the persistence unit 'log'
+        // the datasource 'log' has no persistence unit, so the properties that start with quarkus.hibernate-orm.log are left to Quarkus
         Files.writeString(tmp.resolve("conf/quarkus.properties"), """
                 quarkus.hibernate-orm.my-store.jdbc.statement-batch-size=42
                 quarkus.hibernate-orm.my-store.log.sql=true
@@ -422,19 +422,19 @@ public class PicocliTest extends AbstractConfigurationTest {
                 quarkus.hibernate-orm.log.sql=true
                 """);
         String expected = """
-                The property 'quarkus.hibernate-orm.log.log.sql' does not quote the name of the persistence unit 'log'. Use 'quarkus.hibernate-orm."log".log.sql' instead.
                 The property 'quarkus.hibernate-orm.my-store.jdbc.statement-batch-size' does not quote the name of the persistence unit 'my-store'. Use 'quarkus.hibernate-orm."my-store".jdbc.statement-batch-size' instead.
                 The property 'quarkus.hibernate-orm.my-store.log.sql' does not quote the name of the persistence unit 'my-store'. Use 'quarkus.hibernate-orm."my-store".log.sql' instead.""";
         try {
             Environment.setHomeDir(tmp);
             NonRunningPicocli nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-my-store=dev-mem", "--db-kind-log=dev-mem",
-                    "--db-jpa-packages-my-store=org.example", "--db-jpa-packages-log=org.example.log");
+                    "--db-jpa-packages-my-store=org.example");
             assertError(nonRunningPicocli, expected);
+            assertThat(nonRunningPicocli.getErrString(), not(containsString("'log'")));
 
             onAfter();
             Environment.setHomeDir(tmp);
             nonRunningPicocli = pseudoLaunch("start-dev", "--db-kind-my-store=dev-mem", "--db-kind-log=dev-mem",
-                    "--db-jpa-packages-my-store=org.example", "--db-jpa-packages-log=org.example.log");
+                    "--db-jpa-packages-my-store=org.example");
             assertError(nonRunningPicocli, expected);
 
             // a persistence unit defined with Quarkus properties alone is left to Quarkus
@@ -445,6 +445,48 @@ public class PicocliTest extends AbstractConfigurationTest {
         } finally {
             Environment.setHomeDir(conf);
         }
+    }
+
+    private static String persistenceUnitNameError(String datasource) {
+        return ("The persistence unit of the datasource '%1$s' has the name of the datasource, and Quarkus reads the properties that start with "
+                + "'quarkus.hibernate-orm.%1$s' as properties of the default persistence unit or of all persistence units, not of the persistence unit '%1$s'. "
+                + "Rename the datasource.").formatted(datasource);
+    }
+
+    @Test
+    public void testPersistenceUnitOfADatasourceCannotHaveTheNameOfAHibernateOrmProperty() {
+        // Keycloak sets quarkus.hibernate-orm.query.in-clause-parameter-padding and quarkus.hibernate-orm.packages for the default persistence unit
+        NonRunningPicocli nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-query=dev-mem", "--db-jpa-packages-query=org.example.query",
+                "--db-kind-packages=dev-mem", "--db-jpa-packages-packages=org.example.packages");
+        assertError(nonRunningPicocli, persistenceUnitNameError("packages") + "\n" + persistenceUnitNameError("query"));
+
+        onAfter();
+        nonRunningPicocli = pseudoLaunch("start-dev", "--db-kind-query=dev-mem", "--db-jpa-packages-query=org.example.query");
+        assertError(nonRunningPicocli, persistenceUnitNameError("query"));
+
+        // properties with a map key, which the check of the unquoted names would take for unquoted properties of the persistence unit
+        onAfter();
+        setSystemProperty("quarkus.hibernate-orm.cache.\"my-region\".memory.object-count", "10", () -> {
+            NonRunningPicocli picocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-cache=dev-mem", "--db-jpa-packages-cache=org.example.cache");
+            assertError(picocli, persistenceUnitNameError("cache"));
+            assertThat(picocli.getErrString(), not(containsString("does not quote the name")));
+        });
+        onAfter();
+        nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-unsupported-properties=dev-mem",
+                "--db-jpa-packages-unsupported-properties=org.example.unsupported");
+        assertError(nonRunningPicocli, persistenceUnitNameError("unsupported-properties"));
+        assertThat(nonRunningPicocli.getErrString(), not(containsString("does not quote the name")));
+
+        // names that only resemble the name of a property
+        onAfter();
+        nonRunningPicocli = pseudoLaunch("build", "--db=dev-file", "--db-kind-logs=dev-mem", "--db-jpa-packages-logs=org.example.logs",
+                "--db-kind-my-query=dev-mem", "--db-jpa-packages-my-query=org.example.query");
+        assertNoError(nonRunningPicocli);
+
+        // datasources without persistence unit
+        onAfter();
+        setSystemProperty("quarkus.hibernate-orm.cache.\"my-region\".memory.object-count", "10", () -> assertNoError(pseudoLaunch("build", "--db=dev-file",
+                "--db-kind-query=dev-mem", "--db-kind-packages=dev-mem", "--db-kind-cache=dev-mem", "--db-kind-unsupported-properties=dev-mem")));
     }
 
     @Test
