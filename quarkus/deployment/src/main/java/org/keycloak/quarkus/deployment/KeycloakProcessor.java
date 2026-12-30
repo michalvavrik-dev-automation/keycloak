@@ -230,6 +230,7 @@ class KeycloakProcessor {
     private static final List<String> IGNORED_MODEL_HIERARCHY_PREFIXES = List.of("java.", "jakarta.persistence.", "org.hibernate.engine.spi.");
 
     private static final String ORM_XML = "META-INF/orm.xml";
+    private static final String PERSISTENCE_XML = "META-INF/persistence.xml";
 
     private static final String JAR_FILE_SEPARATOR = "!/";
     private static final Map<String, Function<ScriptProviderMetadata, ProviderFactory>> DEPLOYEABLE_SCRIPT_PROVIDERS = new HashMap<>();
@@ -426,7 +427,9 @@ class KeycloakProcessor {
     @Consume(CheckJdbcBuildStep.class)
     @Consume(CheckMultipleDatasourcesBuildStep.class)
     @Produce(ValidatePersistenceUnitsBuildItem.class)
-    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig) {
+    void checkPersistenceUnits(HibernateOrmConfig hibernateOrmConfig, CombinedIndexBuildItem indexBuildItem) {
+        warnAboutPersistenceXmlFiles();
+
         if (Database.Vendor.TIDB.isOfKind(Configuration.getConfigValue(DB).getValue())) {
             if (!Profile.isFeatureEnabled(Profile.Feature.DB_TIDB)){
                 throw new RuntimeException("The feature TiDB is not enabled");
@@ -442,6 +445,26 @@ class KeycloakProcessor {
 
         if (!notSetPersistenceUnitsDBKinds.isEmpty()) {
             throwConfigError("Detected additional named datasources without a DB kind set, please specify: %s".formatted(String.join(",", notSetPersistenceUnitsDBKinds)));
+        }
+
+        checkPersistenceUnitsHaveEntities(indexBuildItem.getIndex(),
+                getConfiguredPersistenceUnits(hibernateOrmConfig, DatabasePropertyMappers::isPersistenceUnitConfigured)).forEach(logger::warn);
+    }
+
+    /**
+     * Keycloak no longer defines persistence units from {@code META-INF/persistence.xml} files, and Quarkus ignores the
+     * files, see {@code quarkus.hibernate-orm.persistence-xml.ignore}.
+     */
+    private static void warnAboutPersistenceXmlFiles() {
+        try {
+            for (URL persistenceXml : Collections.list(Thread.currentThread().getContextClassLoader().getResources(PERSISTENCE_XML))) {
+                logger.warnf("Keycloak ignores the file %1$s, because persistence units in persistence.xml files are no longer supported. "
+                        + "Define the persistence unit of the extension with the '%2$s' option, and replace the properties of the file with the '%3$s' options. "
+                        + "Entities outside the packages of the '%2$s' option belong to the default persistence unit.",
+                        persistenceXml, DatabaseOptions.DB_JPA_PACKAGES.getKey(), DatabaseOptions.DB_ORM_PREFIX + "*-<datasource>");
+            }
+        } catch (IOException e) {
+            logger.warn("Failed to scan for persistence.xml files", e);
         }
     }
 
@@ -504,6 +527,33 @@ class KeycloakProcessor {
     }
 
     /**
+     * A persistence unit that {@code db-jpa-packages-<datasource>} defines has no entity when its packages contain none,
+     * for example because a package is mistyped. The entities of the extension then belong to the default persistence
+     * unit. A persistence unit with a mapping file is not checked, because the file can map classes without annotations.
+     *
+     * @param configuredUnits see {@link #getConfiguredPersistenceUnits}
+     * @return a warning for every persistence unit without entity
+     */
+    static List<String> checkPersistenceUnitsHaveEntities(IndexView index, Map<String, HibernateOrmConfigPersistenceUnit> configuredUnits) {
+        List<String> entities = index.getAnnotations(JPA_ENTITY).stream()
+                .filter(instance -> instance.target().kind() == AnnotationTarget.Kind.CLASS)
+                .map(instance -> instance.target().asClass().name().toString()).toList();
+        List<String> warnings = new ArrayList<>();
+        configuredUnits.forEach((unitName, unit) -> {
+            Set<String> packages = getPackages(unit);
+            if (unit.mappingFiles().orElse(Set.of()).stream().anyMatch(file -> !DatabasePropertyMappers.NO_MAPPING_FILE.equals(file))
+                    || entities.stream().anyMatch(entity -> packages.stream().anyMatch(pkg -> entity.startsWith(pkg + ".")))) {
+                return;
+            }
+            warnings.add(("The persistence unit '%s' has no entity, because no class in the packages '%s' has the @Entity annotation. "
+                    + "Check the '%s' option. Entities outside these packages belong to the default persistence unit.")
+                    .formatted(unitName, String.join(",", packages),
+                            PropertyMappers.getWildcardPropertyMapper(DatabaseOptions.DB_JPA_PACKAGES).orElseThrow().getFrom(unitName)));
+        });
+        return warnings;
+    }
+
+    /**
      * Quarkus assigns a class that a {@code META-INF/orm.xml} file maps to the default persistence unit, and to every
      * persistence unit whose packages contain the class. Only the default persistence unit uses the mapping.
      *
@@ -563,13 +613,13 @@ class KeycloakProcessor {
     }
 
     /**
-     * Try to find if DB kind is specified for the descriptor name.
+     * Try to find if DB kind is specified for the datasource.
      * <p>
      * Check it in order:
      * <ol>
-     * <li> {@code db-kind-<descriptorName}
-     * <li> {@code quarkus.datasource."<descriptorName>".db-kind}
-     * <li> {@code quarkus.datasource.<descriptorName>.db-kind}
+     * <li> {@code db-kind-<datasourceName>}
+     * <li> {@code quarkus.datasource."<datasourceName>".db-kind}
+     * <li> {@code quarkus.datasource.<datasourceName>.db-kind}
      * </ol>
      */
     private boolean missingDbKind(String datasourceName) {
@@ -950,8 +1000,8 @@ class KeycloakProcessor {
      */
     static Optional<String> checkPersistenceUnitName(String unitName, Set<String> providerIds, Map<String, ProviderFactory> preConfiguredProviders) {
         if (providerIds.contains(unitName) || preConfiguredProviders.containsKey(unitName)) {
-            return Optional.of(("The persistence unit '%s' cannot use this name, which is the name of a provider or of another persistence unit. "
-                    + "Rename the persistence unit, or the datasource that defines it.").formatted(unitName));
+            return Optional.of(("The persistence unit of the datasource '%1$s' has the name of the datasource, and '%1$s' is already the ID of a provider "
+                    + "or the name of another persistence unit. Rename the datasource.").formatted(unitName));
         }
         return Optional.empty();
     }

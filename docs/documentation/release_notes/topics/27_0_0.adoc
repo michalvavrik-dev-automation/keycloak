@@ -152,3 +152,4 @@ They are set through environment variables or the configuration file, not on the
 The persistence unit of an additional datasource is now defined with the `db-jpa-packages-<datasource>` option, and the `persistence.xml` file of an extension is no longer supported.
 A persistence unit of a datasource can be multi-tenant.
 For details, see the link:https://www.keycloak.org/server/db#multiple-datasources[Configure multiple datasources] section of the database guide.
+To migrate an extension with a `persistence.xml` file, see the link:{upgradingguide_link}[{upgradingguide_name}].

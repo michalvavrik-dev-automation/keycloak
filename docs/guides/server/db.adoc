@@ -779,22 +779,29 @@ The following properties have no `db-orm-` option.
 
 * `quarkus.hibernate-orm.database.default-schema`. Use `db-schema` instead.
 * `quarkus.hibernate-orm.log.queries-slower-than-ms`. Use `db-log-slow-queries-threshold` instead.
-* `quarkus.hibernate-orm.active`, `quarkus.hibernate-orm.datasource`, `quarkus.hibernate-orm.dev-ui.allow-hql`, `quarkus.hibernate-orm.dialect`, `quarkus.hibernate-orm.enabled`, `quarkus.hibernate-orm.jdbc.enabled`, `quarkus.hibernate-orm.packages`, `quarkus.hibernate-orm.persistence-xml.ignore`, `quarkus.hibernate-orm.reactive.enabled`, `quarkus.hibernate-orm.second-level-caching-enabled`, `quarkus.hibernate-orm.sql-load-script` and `quarkus.hibernate-orm.validate-in-dev-mode`.
+* `quarkus.hibernate-orm.active`. Use `db-enabled-<datasource>` instead.
+* `quarkus.hibernate-orm.datasource`, `quarkus.hibernate-orm.dialect`, `quarkus.hibernate-orm.packages`, `quarkus.hibernate-orm.persistence-xml.ignore` and `quarkus.hibernate-orm.second-level-caching-enabled`. {project_name} sets them.
+* `quarkus.hibernate-orm.database.orm-compatibility.version`, `quarkus.hibernate-orm.dev-ui.allow-hql`, `quarkus.hibernate-orm.enabled`, `quarkus.hibernate-orm.jdbc.enabled`, `quarkus.hibernate-orm.reactive.enabled`, `quarkus.hibernate-orm.sql-load-script`, `quarkus.hibernate-orm.validate-in-dev-mode` and the deprecated `quarkus.hibernate-orm.blocking` and `quarkus.hibernate-orm.multitenant-schema-datasource`. {project_name} does not support them.
 * Properties without a fixed name, such as `quarkus.hibernate-orm.unsupported-properties."<property>"`.
 Set them with raw Quarkus properties as described in <@links.server id="configuration"/>, which is unsupported.
 For the persistence unit of an additional datasource, quote the name of the datasource, for example `quarkus.hibernate-orm."user-store".unsupported-properties."hibernate.order_inserts"=true`.
+{project_name} rejects the property without the quotes.
 
-{project_name} does not support the following properties for its main persistence unit.
+{project_name} does not support the following properties for its default persistence unit, whose schema and mapping it manages.
+Their options exist for the persistence units of additional datasources only.
 
 * `quarkus.hibernate-orm.multitenant` and `quarkus.hibernate-orm.flush.mode`.
-* `quarkus.hibernate-orm.schema-management.*`.
-* `quarkus.hibernate-orm.mapping-files`.
+* `+quarkus.hibernate-orm.schema-management.*+` and `quarkus.hibernate-orm.mapping-files`.
 * `quarkus.hibernate-orm.physical-naming-strategy`, `quarkus.hibernate-orm.implicit-naming-strategy` and `quarkus.hibernate-orm.quote-identifiers.strategy`.
+* `quarkus.hibernate-orm.database.default-catalog`, `quarkus.hibernate-orm.database.start-offline`, `quarkus.hibernate-orm.jdbc.timezone` and `quarkus.hibernate-orm.discriminator.ignore-explicit-for-joined`.
+* `+quarkus.hibernate-orm.mapping.*+`, except `quarkus.hibernate-orm.mapping.format.global`.
+* The deprecated `quarkus.hibernate-orm.database.generation`, `+quarkus.hibernate-orm.database.generation.*+`, `quarkus.hibernate-orm.database.globally-quoted-identifiers` and `quarkus.hibernate-orm.metadata-builder-contributor`.
 
 The options cannot be set on the command line, and the <@links.server id="all-config"/> guide does not list them.
 Set them in the `conf/keycloak.conf` file or as environment variables, for example `KC_DB_ORM_QUERY_QUERY_PLAN_CACHE_MAX_SIZE=512`.
 
 With the `-<datasource>` suffix, such as `db-orm-query-query-plan-cache-max-size-user-store`, an option applies to the persistence unit of an additional datasource.
+The options `db-orm-log-bind-parameters`, `db-orm-mapping-format-global`, `db-orm-metrics-enabled`, `db-orm-request-scoped-enabled` and `db-orm-statistics` apply to all persistence units and have no `-<datasource>` variant.
 
 [[multiple-datasources]]
 == Configure multiple datasources
@@ -850,27 +857,37 @@ For example, `db-orm-schema-management-strategy-<datasource>` lets Hibernate ORM
 * The persistence unit has no mapping file.
 * The identifier optimizer is `pooled`.
 
+{project_name} does not support the second-level cache and the query cache of Hibernate ORM, and disables both for the persistence unit.
+
 The packages must not overlap with the packages of the entities of {project_name}.
 The name of the datasource must not be the ID of a {project_name} provider, such as `default` or `jpa`.
 
-JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the main persistence unit of {project_name}.
-A `META-INF/orm.xml` file in your extension maps entities of the main persistence unit only.
+JPA entities of your extension outside the packages of every `db-jpa-packages-<datasource>` option belong to the default persistence unit of {project_name}.
+So does a converter with `autoApply = true`, which then converts the attributes of its type in the entities of {project_name}.
+List its package in the option of the persistence unit that uses it.
+{project_name} logs a warning at build time if the packages of a `db-jpa-packages-<datasource>` option contain no class with the `@Entity` annotation and the persistence unit has no mapping file.
+A `META-INF/orm.xml` file in your extension maps entities of the default persistence unit only.
 To map entities of an additional persistence unit with XML, give the mapping file another name and set it with the `db-orm-mapping-files-<datasource>` option, for example `META-INF/user-store-orm.xml`.
 
 {project_name} does not support JPA and Hibernate ORM annotations in the `package-info.java` files of your extension.
 Put them on the entity classes or their attributes instead.
 
 NOTE: {project_name} does not support persistence units defined in a `META-INF/persistence.xml` file.
+It ignores the file and logs a warning at build time.
+To migrate such a persistence unit, see the link:{upgradingguide_link}[{upgradingguide_name}].
 
 [[persistence-unit-multitenancy]]
 ==== Multi-tenancy
 
 The build time option `db-orm-multitenant-<datasource>` makes the persistence unit multi-tenant with the strategy `database`, `schema` or `discriminator`, as described in the https://quarkus.io/guides/hibernate-orm#multitenancy[multi-tenancy section of the Quarkus Hibernate ORM guide].
 Your extension resolves the current tenant with a `TenantResolver` bean annotated with `@PersistenceUnitExtension("<datasource>")`.
+Quarkus resolves the tenant only while a CDI request context is active, as it is during an HTTP request.
+In a scheduled task or a thread of your extension, activate the request context before you use the persistence unit.
+Otherwise, Hibernate ORM fails with the error `SessionFactory configured for multi-tenancy, but no tenant identifier specified`.
 
 With the `database` strategy, the tenant identifiers are the names of additional datasources, which you configure like any other datasource, for example with `db-kind-tenant1` and `db-url-full-tenant1`.
-The datasource of the persistence unit only sets the dialect.
-You can disable it with `db-enabled-<datasource>=false`.
+The persistence unit takes its dialect from the `db-kind-<datasource>` option of its own datasource and does not connect to that datasource.
+Disable it with `db-enabled-<datasource>=false`, otherwise the readiness health check includes it.
 
 === Configuration via environment variables
 If you do not want to configure the datasource via CLI or `keycloak.conf` properties, you can use the environment variables.
