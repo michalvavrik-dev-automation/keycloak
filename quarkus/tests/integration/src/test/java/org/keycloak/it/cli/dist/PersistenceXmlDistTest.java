@@ -27,7 +27,8 @@ public class PersistenceXmlDistTest {
     private static final String WARNING_END = "/providers/persistence-xml-provider.jar!/META-INF/persistence.xml, because persistence units in "
             + "persistence.xml files are no longer supported. Define the persistence unit of the extension with the 'db-jpa-packages-<datasource>' option, "
             + "and replace the properties of the file with the 'db-orm-*-<datasource>' options. "
-            + "Entities outside the packages of the 'db-jpa-packages-<datasource>' option belong to the default persistence unit.";
+            + "Entities outside the packages of the 'db-jpa-packages-<datasource>' option belong to the default persistence unit. "
+            + "Then remove the file from the extension.";
 
     @Test
     void persistenceXmlIgnoredWithWarning(KeycloakRunner runner) {
